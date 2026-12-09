@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تست دستیار صوتی</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    #voicetestLog{position:fixed;inset:auto 0 0 0;z-index:999;max-height:64vh;overflow:auto;margin:0;padding:12px 14px;background:#10241f;color:#e8f5ef;font:11px/1.8 Menlo,monospace;white-space:pre-wrap;direction:ltr;text-align:left;border-top:3px solid #147d68}
+  </style>
+</head>
+<body>
+  <pre id="voicetestLog">در حال اجرای تست…</pre>
+  <script type="module">
+    /* صفحهٔ تست: مارک‌آپ واقعی index.html را می‌سازد، تشخیص گفتار مرورگر را شبیه‌سازی می‌کند
+       و سپس فایل واقعی js/app.js را اجرا می‌کند. هیچ بخشی از برنامه تغییر نمی‌کند. */
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const lines = [];
+    const out = (line) => { lines.push(line); document.getElementById('voicetestLog').textContent = lines.join('\n'); };
+    const check = (name, ok, extra = '') => out(`${ok ? 'PASS' : 'FAIL'} — ${name}${extra ? ' · ' + extra : ''}`);
+
+    const html = await (await fetch('index.html')).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    document.body.insertAdjacentHTML('afterbegin', doc.body.innerHTML);
+    document.getElementById('voicetestLog').style.display = 'block';
+
+    const spoken = [];
+    const toasts = [];
+    window.__pendingVoice = '';
+
+    class FakeRecognition {
+      constructor() { this.lang = ''; this.interimResults = false; this.continuous = false; this.maxAlternatives = 1; }
+      start() {
+        const text = window.__pendingVoice || '';
+        setTimeout(() => this.onstart && this.onstart(), 10);
+        setTimeout(() => {
+          const results = [[{ transcript: text }]];
+          if (this.onresult) this.onresult({ results });
+        }, 60);
+        setTimeout(() => this.onend && this.onend(), 120);
+      }
+      stop() { setTimeout(() => this.onend && this.onend(), 0); }
+    }
+    window.webkitSpeechRecognition = FakeRecognition;
+    window.SpeechRecognition = FakeRecognition;
+    if (window.speechSynthesis) {
+      window.speechSynthesis.speak = (utterance) => spoken.push(utterance.text);
+      window.speechSynthesis.cancel = () => {};
+    }
+
+    new MutationObserver(() => {
+      const text = document.getElementById('toast')?.textContent || '';
+      if (text && toasts[toasts.length - 1] !== text) toasts.push(text);
+    }).observe(document.getElementById('toast'), { childList: true, characterList: true, subtree: true, characterData: true });
+
+    await import('./js/app.js');
+    await sleep(600);
+
+    const heading = () => document.querySelector('.page-head h1')?.textContent?.trim() || '';
+    const modalTitle = () => document.getElementById('modalTitle')?.textContent?.trim() || '';
+    const bubbles = () => [...document.querySelectorAll('.bubble')];
+    const lastToast = () => toasts[toasts.length - 1] || '';
+    const voiceItem = () => document.querySelector('.nav-voice');
+
+    async function say(text) {
+      window.__pendingVoice = text;
+      toasts.length = 0;
+      voiceItem().click();
+      await sleep(50);
+      const listening = voiceItem().classList.contains('listening');
+      await sleep(500);
+      return listening;
+    }
+
+    out('ENV: webkitSpeechRecognition=' + typeof window.webkitSpeechRecognition + ' speechSynthesis=' + typeof window.speechSynthesis);
+
+    const listened1 = await say('برو بازار');
+    check('حالت گوش دادن روشن می‌شود', listened1 === true);
+    check('دستور «برو بازار» → بازار', heading() === 'بازار کالا', 'heading=' + heading());
+    check('پیام «برو بازار»', lastToast() === 'بازار کالا باز شد.', 'toast=' + lastToast());
+    check('خواندن پاسخ با صدا', spoken[spoken.length - 1] === 'بازار کالا باز شد.', 'spoken=' + spoken[spoken.length - 1]);
+
+    await say('اعلان ها');
+    check('دستور «اعلان‌ها» → اعلان‌ها', heading() === 'اعلان‌ها', 'heading=' + heading());
+
+    await say('ثبت کالا');
+    check('دستور «ثبت کالا» → فرم کالا', modalTitle() === 'ثبت کالای قابل فروش', 'title=' + modalTitle());
+    document.querySelector('.close-button')?.click();
+    await sleep(120);
+
+    await say('ساندویچ بیار');
+    check('دستور ناشناس پیام می‌دهد', lastToast() === 'دستور را نفهمیدم. مثلاً بگو «برو بازار» یا «ثبت کالا».', 'toast=' + lastToast());
+
+    document.querySelector('[data-view="assistant"]').click();
+    await sleep(150);
+    const before = bubbles().length;
+    check('صفحهٔ دستیار باز می‌شود', heading() === 'دستیار انتخاب', 'heading=' + heading());
+    check('میکروفن کنار فرم', !!document.getElementById('assistantMic'));
+    check('راهنمای فیلد پرسش', document.getElementById('assistantInput')?.placeholder?.includes('کارتن') === true, 'placeholder=' + document.getElementById('assistantInput')?.placeholder);
+
+    window.__pendingVoice = 'کارتن';
+    toasts.length = 0;
+    document.getElementById('assistantMic').click();
+    await sleep(600);
+    const after = bubbles();
+    check('پرسش صوتی دو حباب اضافه می‌کند', after.length === before + 2, 'before=' + before + ' after=' + after.length);
+    check('متن پرسش صوتی در حباب', after[after.length - 2]?.textContent?.trim() === 'کارتن', 'user=' + after[after.length - 2]?.textContent?.trim());
+    check('پاسخ دستیار به پرسش صوتی', (after[after.length - 1]?.textContent || '').includes('کارتن تست دوم'), 'ai=' + (after[after.length - 1]?.textContent || '').slice(0, 46));
+    check('پاسخ صوتی خوانده می‌شود', (spoken[spoken.length - 1] || '').startsWith('این گزینه‌ها'), 'spoken=' + (spoken[spoken.length - 1] || '').slice(0, 40));
+
+    const pass = lines.filter((l) => l.startsWith('PASS')).length;
+    const fail = lines.filter((l) => l.startsWith('FAIL')).length;
+    out('');
+    out(`SUMMARY: ${pass} PASS / ${fail} FAIL`);
+    out('SPOKEN LOG: ' + JSON.stringify(spoken));
+  </script>
+</body>
+</html>

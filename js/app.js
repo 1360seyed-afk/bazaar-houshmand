@@ -80,7 +80,7 @@ function normalizeVoice(text) {
 }
 
 function speak(text) {
-  const said = normalizeVoice(text);
+  const said = String(text || '').trim();
   if (!said || !window.speechSynthesis) return;
   try {
     speechSynthesis.cancel();
