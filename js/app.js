@@ -34,6 +34,10 @@ function formatTime(iso) {
   return new Intl.DateTimeFormat('fa-IR', { month: 'long', day: 'numeric' }).format(d);
 }
 
+function toFaDigits(text) {
+  return String(text).replace(/\d[\d,]*\d|\d/g, (m) => faNumber(m.replace(/,/g, '')));
+}
+
 let toastTimer;
 function showToast(text) {
   const el = document.getElementById('toast');
@@ -264,7 +268,7 @@ function renderNotifications() {
   return `${header('اعلان‌ها', 'به‌روزرسانی‌های مربوط به کالاها، درخواست‌ها و معاملات.', `<button class="btn btn-light" data-action="mark-read">خوانده‌شده کردن همه</button>`)}
   <div class="notification-list">${state.notifications.length ? state.notifications.map((n) => `<article class="notification-item ${n.read ? 'read' : 'unread'}">
       <span class="notification-dot"></span>
-      <div><strong>${escapeHtml(n.text)}</strong><p>${mode === 'supabase' ? 'از سرور bazare hooshmand' : 'نمونهٔ نمایشی · فقط در این مرورگر'}</p><time>${escapeHtml(formatTime(n.createdAt))}</time></div>
+      <div><strong>${escapeHtml(toFaDigits(n.text))}</strong><p>${mode === 'supabase' ? 'از سرور bazare hooshmand' : 'نمونهٔ نمایشی · فقط در این مرورگر'}</p><time>${escapeHtml(formatTime(n.createdAt))}</time></div>
     </article>`).join('') : '<div class="empty-state"><strong>اعلانی نیست</strong>وقتی کالای مرتبط با درخواست تو ثبت شود، اینجا نمایش داده می‌شود.</div>'}</div>`;
 }
 
@@ -301,7 +305,7 @@ function renderAccount() {
       <form id="authSignUp">
         <div class="form-grid">
           <div class="form-field full"><label for="signupName">نام یا نام کسب‌وکار</label><input class="form-control" id="signupName" name="name" required maxlength="60" placeholder="مثلاً فروشگاه نمونه"></div>
-          <div class="form-field full"><label for="signupEmail">ایمیل</label><input class="form-control" id="signupEmail" name="email" type="email" required autocomplete="email"></div>
+          <div class="form-field full"><label for="signupEmail">ایمیل</label><input class="form-control" id="signupEmail" name="email" type="email" required autocomplete="email" placeholder="نشانی ایمیل"></div>
           <div class="form-field full"><label for="signupPassword">رمز عبور</label><input class="form-control" id="signupPassword" name="password" type="password" required autocomplete="new-password" minlength="6"></div>
         </div>
         <div class="form-actions"><button class="btn btn-quiet" type="submit">ساخت حساب</button></div>
@@ -388,8 +392,8 @@ function openEntryModal(type) {
         <div class="form-field full"><label for="entryPrice">${listing ? 'قیمت پیشنهادی به تومان (برای هر واحد)' : 'حداکثر بودجه به تومان (برای هر واحد)'}</label><input class="form-control" id="entryPrice" name="price" type="number" min="0" step="any" required placeholder="مثلاً ۱۰۰۰۰۰"></div>
         <div class="form-field full"><label for="entryDescription">توضیح</label><textarea class="form-control" id="entryDescription" name="description" maxlength="400" placeholder="شرایط تحویل، کیفیت، حداقل سفارش…"></textarea></div>
       </div>
-      <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
       <p class="form-note">کارمزد معامله از هر طرف ۲٪ است و هنگام ثبت معامله نمایش داده می‌شود.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
     </form>`);
 }
 
@@ -416,8 +420,8 @@ function openDealModal({ listing, req }) {
         <div class="fee-row"><span>دریافتی فروشنده</span><strong data-fee="sellerPayout">${faNumber(fees.sellerPayout)}</strong></div>
         <div class="fee-row total"><span>پرداختی خریدار</span><strong data-fee="buyerTotal">${faNumber(fees.buyerTotal)}</strong></div>
       </div>
-      <div class="form-actions"><button class="btn btn-primary" type="submit">ثبت پیشنهاد معامله</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
       <p class="form-note">در این مرحله معامله فقط ثبت و به طرفین اطلاع داده می‌شود؛ پرداخت و آزادسازی وجه در مرحلهٔ بعد (درگاه پرداخت) اضافه می‌شود.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">ثبت پیشنهاد معامله</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
     </form>`);
 }
 
