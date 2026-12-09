@@ -1,4 +1,6 @@
 import { api, mode, feeRate, feeBreakdown, computeMatches } from './api.js';
+import { mountHeroScene } from './scene.js';
+import { initWelcome } from './welcome.js';
 
 const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'سایر'];
 const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر'];
@@ -282,7 +284,8 @@ function renderHome() {
       </div>
     </div>
     <div class="hero-visual" aria-hidden="true">
-      <div class="orbit"><div class="orbit-core">⇄</div><span class="orbit-tag one">کالا</span><span class="orbit-tag two">درخواست</span><span class="orbit-tag three">تطبیق</span></div>
+      <div class="hero-3d" id="hero3d"></div>
+      <span class="orbit-tag one">کالا</span><span class="orbit-tag two">درخواست</span><span class="orbit-tag three">تطبیق</span>
     </div>
   </section>
   <section class="stats">
@@ -454,6 +457,7 @@ function render() {
     : errorBlock + renderers[state.view]();
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === state.view));
   paintChrome();
+  if (state.view === 'home') mountHeroScene();
   if (state.view === 'assistant') {
     const box = document.getElementById('chatMessages');
     if (box) box.scrollTop = box.scrollHeight;
@@ -707,12 +711,14 @@ document.addEventListener('submit', async (event) => {
     const email = String(data.get('email') || '').trim();
     const password = String(data.get('password') || '');
     const name = String(data.get('name') || '').trim();
+    const signingUp = form.id === 'authSignUp';
     try {
-      if (form.id === 'authSignIn') await api.signIn({ email, password });
-      else await api.signUp({ email, password, name });
+      if (signingUp) await api.signUp({ email, password, name });
+      else await api.signIn({ email, password });
       closeModal();
       await refresh();
       showToast('خوش آمدی.');
+      if (signingUp) guideAfterSignUp(name);
     } catch (error) {
       showToast(error.message);
     }
@@ -752,6 +758,36 @@ window.addEventListener('hashchange', () => {
 
 /* ---------- شروع ---------- */
 
+function openWelcomeAccount({ name } = {}) {
+  setView('account');
+  const nameField = document.getElementById('signupName');
+  if (nameField && name) nameField.value = name;
+  const focusEmail = () => {
+    const field = document.getElementById('signupEmail');
+    if (!field || field === document.activeElement) return;
+    field.scrollIntoView({ block: 'center' });
+    field.focus();
+  };
+  focusEmail();
+  setTimeout(focusEmail, 300);
+  setTimeout(focusEmail, 900);
+  showToast('ایمیل و رمز عبور را در فرم تایپ کن تا ثبت‌نام کامل شود.');
+}
+
+function guideAfterSignUp(name) {
+  const role = localStorage.getItem('bazaar-role');
+  const who = name ? `${name} عزیز، ` : '';
+  if (role === 'seller') {
+    speak(`${who}ثبت‌نام فروشندگی‌ات کامل شد. حالا اولین کالای قابل فروشت را ثبت کن.`);
+    openEntryModal('listing');
+  } else if (role === 'buyer') {
+    speak(`${who}ثبت‌نام خریداری‌ات کامل شد. حالا اولین درخواست خریدت را ثبت کن.`);
+    openEntryModal('request');
+  } else {
+    speak(`${who}ثبت‌نامت کامل شد. کالا یا درخواست خریدت را ثبت کن.`);
+  }
+}
+
 try { state.chat = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { state.chat = []; }
 state.view = renderers[(location.hash || '#home').slice(1)] ? (location.hash || '#home').slice(1) : 'home';
 
@@ -761,3 +797,5 @@ refresh().then(() => {
   api.subscribe(() => { refresh(); });
   api.onAuth(() => { refresh(); });
 });
+
+initWelcome({ openAccount: openWelcomeAccount });

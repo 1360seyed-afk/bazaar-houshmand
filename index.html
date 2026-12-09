@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f7f6">
   <meta name="color-scheme" content="light">
   <title>bazare hooshmand | خرید و فروش محلی</title>
@@ -63,6 +63,18 @@
     <button class="nav-link nav-voice" type="button" data-action="voice-command" aria-label="دستور صوتی"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>صدا</button>
     <a class="nav-link" href="#account" data-view="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>حساب</a>
   </nav>
+
+  <div class="welcome-layer" id="welcomeLayer" hidden>
+    <div class="welcome-stage" id="welcomeStage"></div>
+    <button class="welcome-skip" type="button" id="welcomeSkip">رد کردن</button>
+    <section class="welcome-panel">
+      <div class="welcome-brand">bazare hooshmand · دستیار صوتی</div>
+      <h1 class="welcome-title" id="welcomeTitle">از بازار سنتی تا بازار هوشمند</h1>
+      <p class="welcome-note" id="welcomeNote"></p>
+      <p class="welcome-status" id="welcomeStatus"></p>
+      <div class="welcome-actions" id="welcomeActions"></div>
+    </section>
+  </div>
 
   <div class="modal-backdrop" id="modalBackdrop" hidden>
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div id="modalContent"></div></section>
