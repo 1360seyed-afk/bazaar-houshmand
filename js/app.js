@@ -57,12 +57,12 @@ function paintChrome() {
   const note = document.getElementById('modeNote');
   if (mode === 'supabase') {
     strip.className = 'demo-strip ok';
-    strip.textContent = 'متصل به Supabase · کالاها، درخواست‌ها و اعلان‌ها روی سرور ذخیره می‌شوند';
-    note.innerHTML = '<strong>اتصال</strong>Supabase متصل است. دادهٔ مشترک بین کاربران و به‌روزرسانی زنده فعال است.';
+    strip.textContent = 'متصل به سرور · کالاها، درخواست‌ها و اعلان‌ها بین همهٔ کاربران مشترک است';
+    note.innerHTML = '<strong>اتصال</strong>دادهٔ مشترک بین کاربران و به‌روزرسانی زنده فعال است.';
   } else {
     strip.className = 'demo-strip warn';
-    strip.textContent = 'حالت نمایشی · Supabase تنظیم نشده؛ داده‌ها فقط در همین مرورگر می‌مانند';
-    note.innerHTML = '<strong>اتصال</strong>برای اتصال واقعی، نشانی و کلید عمومی Supabase را در <code>js/config.js</code> بگذار. مراحل در <code>supabase/README.md</code> است.';
+    strip.textContent = 'حالت نمایشی · اتصال به سرور برقرار نیست؛ داده‌ها فقط در همین مرورگر می‌مانند';
+    note.innerHTML = '<strong>اتصال</strong>ثبت‌ها فقط روی همین دستگاه ذخیره می‌شوند.';
   }
   const chip = document.getElementById('userName');
   const avatar = document.getElementById('userAvatar');
@@ -82,7 +82,7 @@ function paintChrome() {
 /* ---------- اجزای صفحه ---------- */
 
 function header(title, subtitle, button = '') {
-  return `<div class="page-head"><div><div class="eyebrow">بازار هوشمند · ${mode === 'supabase' ? 'نسخهٔ متصل' : 'نسخهٔ نمایشی'}</div><h1>${title}</h1><p>${subtitle}</p></div>${button}</div>`;
+  return `<div class="page-head"><div><div class="eyebrow">bazare hooshmand · ${mode === 'supabase' ? 'نسخهٔ متصل' : 'نسخهٔ نمایشی'}</div><h1>${title}</h1><p>${subtitle}</p></div>${button}</div>`;
 }
 
 function itemCard(item) {
@@ -153,7 +153,7 @@ function renderHome() {
     <div class="hero-copy">
       <div class="hero-kicker"><span class="live-dot"></span> مناسب کسب‌وکارها و خریدهای شخصی</div>
       <h1>از ثبت کالا تا پیدا کردن<br>خریدار مناسب، ساده‌تر.</h1>
-      <p>بازار هوشمند به خریدار و فروشنده کمک می‌کند اطلاعات روشن‌تری ببینند و گزینه‌های مرتبط را سریع‌تر پیدا کنند.</p>
+      <p>bazare hooshmand به خریدار و فروشنده کمک می‌کند اطلاعات روشن‌تری ببینند و گزینه‌های مرتبط را سریع‌تر پیدا کنند.</p>
       <div class="hero-actions">
         <button class="btn btn-primary" data-action="new-listing">＋ ثبت کالای قابل فروش</button>
         <button class="btn btn-light" data-action="new-request">ثبت درخواست خرید</button>
@@ -208,14 +208,14 @@ function listingResultsHtml() {
 function renderMarket() {
   return `${header('بازار کالا', 'کالاهای ثبت‌شده را جست‌وجو کن و اطلاعات مهم را پیش از معامله مقایسه کن.', '<button class="btn btn-primary" data-action="new-listing">＋ ثبت کالا</button>')}
   <div class="toolbar">
-    <label class="search-box">${iconSearch()}<input id="marketSearch" type="search" placeholder="جست‌وجوی کالا، شهر یا فروشنده" value="${escapeHtml(state.marketSearch)}" aria-label="جست‌وجوی کالا"></label>
+    <label class="search-box">${iconSearch()}<input id="marketSearch" type="search" placeholder="جست‌وجوی کالا، محل یا فروشنده" value="${escapeHtml(state.marketSearch)}" aria-label="جست‌وجوی کالا"></label>
     <select class="select-control" id="sortListings" aria-label="مرتب‌سازی">
       <option value="new"${state.sort === 'new' ? ' selected' : ''}>جدیدترین</option>
       <option value="price-up"${state.sort === 'price-up' ? ' selected' : ''}>قیمت: کم به زیاد</option>
       <option value="price-down"${state.sort === 'price-down' ? ' selected' : ''}>قیمت: زیاد به کم</option>
     </select>
   </div>
-  <div class="category-row">${CATEGORIES.concat('همه').reverse().map((c) => `<button class="category-chip${c === state.category ? ' active' : ''}" data-category="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>
+  <div class="category-row">${['همه', ...CATEGORIES].map((c) => `<button class="category-chip${c === state.category ? ' active' : ''}" data-category="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>
   <div class="listing-stack" id="listingResults">${listingResultsHtml()}</div>
   ${legalNote()}`;
 }
@@ -249,7 +249,7 @@ function renderAssistant() {
     <div class="chat-messages" id="chatMessages">${messages.map((m) => `<div class="bubble ${m.role === 'user' ? 'user' : 'ai'}">${escapeHtml(m.text)}</div>`).join('')}</div>
     <div class="suggestions">
       <button class="suggestion" data-prompt="برای خرید کارتن چه گزینه‌ای هست؟">گزینه‌های خرید کارتن</button>
-      <button class="suggestion" data-prompt="کدام کالاها در تهران موجودند؟">کالاهای تهران</button>
+      <button class="suggestion" data-prompt="کدام کالاها در باغ ملک موجودند؟">کالاهای باغ ملک</button>
       <button class="suggestion" data-prompt="برای فروش خرما چه درخواستی هست؟">درخواست خرما</button>
     </div>
     <form class="chat-form" id="assistantForm">
@@ -264,7 +264,7 @@ function renderNotifications() {
   return `${header('اعلان‌ها', 'به‌روزرسانی‌های مربوط به کالاها، درخواست‌ها و معاملات.', `<button class="btn btn-light" data-action="mark-read">خوانده‌شده کردن همه</button>`)}
   <div class="notification-list">${state.notifications.length ? state.notifications.map((n) => `<article class="notification-item ${n.read ? 'read' : 'unread'}">
       <span class="notification-dot"></span>
-      <div><strong>${escapeHtml(n.text)}</strong><p>${mode === 'supabase' ? 'از سرور بازار هوشمند' : 'نمونهٔ نمایشی · فقط در این مرورگر'}</p><time>${escapeHtml(formatTime(n.createdAt))}</time></div>
+      <div><strong>${escapeHtml(n.text)}</strong><p>${mode === 'supabase' ? 'از سرور bazare hooshmand' : 'نمونهٔ نمایشی · فقط در این مرورگر'}</p><time>${escapeHtml(formatTime(n.createdAt))}</time></div>
     </article>`).join('') : '<div class="empty-state"><strong>اعلانی نیست</strong>وقتی کالای مرتبط با درخواست تو ثبت شود، اینجا نمایش داده می‌شود.</div>'}</div>`;
 }
 
@@ -275,7 +275,7 @@ function renderAccount() {
       <div class="panel-head"><h2>${escapeHtml(state.user.name || 'کاربر بازار')}</h2><span class="tag">${mode === 'supabase' ? 'حساب واقعی' : 'حساب نمایشی'}</span></div>
       <div class="meta-line">ایمیل: ${escapeHtml(state.user.email || '—')}</div>
       <div class="form-actions"><button class="btn btn-light" data-action="signout">خروج از حساب</button></div>
-      <p class="form-note">${mode === 'supabase' ? 'این حساب روی Supabase ساخته شده و بین دستگاه‌ها مشترک است.' : 'این یک ورود نمایشی است و روی سرور ذخیره نمی‌شود.'}</p>
+      <p class="form-note">${mode === 'supabase' ? 'این حساب روی سرور بازار ساخته شده و بین دستگاه‌ها مشترک است.' : 'این یک ورود نمایشی است و روی سرور ذخیره نمی‌شود.'}</p>
     </section>`;
   }
 
@@ -283,13 +283,13 @@ function renderAccount() {
     ? 'با ایمیل و رمز عبور وارد شو. برای ساخت حساب جدید، نام کسب‌وکار یا نام خودت را هم وارد کن.'
     : 'حالت نمایشی: هر ایمیل و رمز عبوری پذیرفته می‌شود و هیچ داده‌ای به سرور نمی‌رود.';
 
-  return `${header('ورود به بازار هوشمند', 'برای ثبت کالا، درخواست و معامله به حساب نیاز داری.')}
+  return `${header('ورود به bazare hooshmand', 'برای ثبت کالا، درخواست و معامله به حساب نیاز داری.')}
   <div class="content-grid">
     <section class="panel">
       <div class="panel-head"><h2>ورود</h2></div>
       <form id="authSignIn">
         <div class="form-grid">
-          <div class="form-field full"><label for="signinEmail">ایمیل</label><input class="form-control" id="signinEmail" name="email" type="email" required autocomplete="email" placeholder="name@example.com"></div>
+          <div class="form-field full"><label for="signinEmail">ایمیل</label><input class="form-control" id="signinEmail" name="email" type="email" required autocomplete="email" placeholder="نشانی ایمیل"></div>
           <div class="form-field full"><label for="signinPassword">رمز عبور</label><input class="form-control" id="signinPassword" name="password" type="password" required autocomplete="current-password" minlength="6"></div>
         </div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">ورود</button></div>
@@ -382,10 +382,10 @@ function openEntryModal(type) {
       <div class="form-grid">
         <div class="form-field full"><label for="entryTitle">${listing ? 'نام کالا' : 'چه کالایی نیاز داری؟'}</label><input class="form-control" id="entryTitle" name="title" required maxlength="90" placeholder="مثلاً کارتن سه‌لایه سایز متوسط"></div>
         <div class="form-field"><label for="entryCategory">دسته‌بندی</label><select class="form-control" id="entryCategory" name="category" required>${CATEGORIES.map((c) => `<option>${escapeHtml(c)}</option>`).join('')}</select></div>
-        <div class="form-field"><label for="entryCity">شهر</label><input class="form-control" id="entryCity" name="city" required maxlength="40" placeholder="مثلاً تهران"></div>
-        <div class="form-field"><label for="entryQuantity">${listing ? 'موجودی' : 'مقدار مورد نیاز'}</label><input class="form-control" id="entryQuantity" name="quantity" type="number" min="1" step="1" required placeholder="مثلاً 100"></div>
+        <div class="form-field"><label for="entryCity">محل (روستا یا شهر)</label><input class="form-control" id="entryCity" name="city" required maxlength="40" value="باغ ملک" placeholder="مثلاً باغ ملک"></div>
+        <div class="form-field"><label for="entryQuantity">${listing ? 'موجودی' : 'مقدار مورد نیاز'}</label><input class="form-control" id="entryQuantity" name="quantity" type="number" min="1" step="1" required placeholder="مثلاً ۱۰۰"></div>
         <div class="form-field"><label for="entryUnit">واحد</label><select class="form-control" id="entryUnit" name="unit">${UNITS.map((u) => `<option>${escapeHtml(u)}</option>`).join('')}</select></div>
-        <div class="form-field full"><label for="entryPrice">${listing ? 'قیمت پیشنهادی به تومان (برای هر واحد)' : 'حداکثر بودجه به تومان (برای هر واحد)'}</label><input class="form-control" id="entryPrice" name="price" type="number" min="0" step="1000" required placeholder="مثلاً 100000"></div>
+        <div class="form-field full"><label for="entryPrice">${listing ? 'قیمت پیشنهادی به تومان (برای هر واحد)' : 'حداکثر بودجه به تومان (برای هر واحد)'}</label><input class="form-control" id="entryPrice" name="price" type="number" min="0" step="any" required placeholder="مثلاً ۱۰۰۰۰۰"></div>
         <div class="form-field full"><label for="entryDescription">توضیح</label><textarea class="form-control" id="entryDescription" name="description" maxlength="400" placeholder="شرایط تحویل، کیفیت، حداقل سفارش…"></textarea></div>
       </div>
       <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
@@ -407,7 +407,7 @@ function openDealModal({ listing, req }) {
     <form id="dealForm" data-listing="${escapeHtml(listing?.id || '')}" data-request="${escapeHtml(req?.id || '')}" data-seller="${escapeHtml(listing?.ownerId || '')}" data-buyer="${escapeHtml(req?.buyerId || '')}">
       <div class="form-grid">
         <div class="form-field"><label for="dealQuantity">مقدار معامله (${escapeHtml(listing?.unit || req?.unit || 'عدد')})</label><input class="form-control" id="dealQuantity" name="quantity" type="number" min="1" step="1" value="${quantity}" required></div>
-        <div class="form-field"><label for="dealPrice">قیمت هر واحد (تومان)</label><input class="form-control" id="dealPrice" name="price" type="number" min="0" step="1000" value="${unitPrice}" required></div>
+        <div class="form-field"><label for="dealPrice">قیمت هر واحد (تومان)</label><input class="form-control" id="dealPrice" name="price" type="number" min="0" step="any" value="${unitPrice}" required></div>
       </div>
       <div class="fee-table" id="dealFees" style="margin-top:14px">
         <div class="fee-row"><span>مبلغ کالا</span><strong data-fee="amount">${faNumber(fees.amount)}</strong></div>
@@ -489,6 +489,12 @@ document.addEventListener('click', (event) => {
   if (name === 'deal') {
     const listing = state.listings.find((l) => l.id === action.dataset.listing);
     const req = state.requests.find((r) => r.id === action.dataset.request);
+    const seller = listing?.ownerId || state.user?.id;
+    const buyer = req?.buyerId || state.user?.id;
+    if (mode === 'supabase' && seller && seller === buyer) {
+      showToast('نمی‌توانی با خودت معامله ثبت کنی.');
+      return;
+    }
     if (listing || req) openDealModal({ listing, req });
   }
 

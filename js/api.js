@@ -54,15 +54,15 @@ export function computeMatches(listings, requests) {
 
 const demoSeed = {
   listings: [
-    { id: 'l1', title: 'کارتن سه‌لایه، سایز متوسط', category: 'بسته‌بندی', quantity: 2000, unit: 'عدد', price: 8500, city: 'تهران', ownerName: 'تأمین بسته‌بندی آریا', description: 'مناسب بسته‌بندی فروشگاهی؛ تحویل از انبار تهران.', createdAt: new Date().toISOString() },
-    { id: 'l2', title: 'خرمای کبکاب درجه یک', category: 'مواد غذایی', quantity: 500, unit: 'کیلوگرم', price: 145000, city: 'بوشهر', ownerName: 'نخلستان جنوب', description: 'محصول امسال، بسته‌بندی عمده؛ امکان ارسال باربری.', createdAt: new Date().toISOString() },
-    { id: 'l3', title: 'صندلی اداری مدل کارا', category: 'تجهیزات', quantity: 24, unit: 'عدد', price: 3250000, city: 'کرج', ownerName: 'تجهیزات اداری نوین', description: 'مناسب دفتر کار؛ رنگ مشکی، آماده تحویل.', createdAt: new Date().toISOString() },
-    { id: 'l4', title: 'ظرف یک‌بارمصرف گیاهی', category: 'بسته‌بندی', quantity: 1200, unit: 'بسته', price: 68000, city: 'اصفهان', ownerName: 'سبزپک', description: 'بسته‌های ۵۰ عددی؛ مناسب کافه و رستوران.', createdAt: new Date().toISOString() }
+    { id: 'l1', title: 'کارتن سه‌لایه، سایز متوسط', category: 'بسته‌بندی', quantity: 2000, unit: 'عدد', price: 8500, city: 'باغ ملک', ownerName: 'تأمین بسته‌بندی آریا', description: 'مناسب بسته‌بندی فروشگاهی؛ تحویل از انبار باغ ملک.', createdAt: new Date().toISOString() },
+    { id: 'l2', title: 'خرمای کبکاب درجه یک', category: 'مواد غذایی', quantity: 500, unit: 'کیلوگرم', price: 145000, city: 'مبارکه', ownerName: 'نخلستان جنوب', description: 'محصول امسال، بسته‌بندی عمده؛ امکان ارسال باربری.', createdAt: new Date().toISOString() },
+    { id: 'l3', title: 'صندلی اداری مدل کارا', category: 'تجهیزات', quantity: 24, unit: 'عدد', price: 3250000, city: 'باغ ملک', ownerName: 'تجهیزات اداری نوین', description: 'مناسب دفتر کار؛ رنگ مشکی، آماده تحویل.', createdAt: new Date().toISOString() },
+    { id: 'l4', title: 'ظرف یک‌بارمصرف گیاهی', category: 'بسته‌بندی', quantity: 1200, unit: 'بسته', price: 68000, city: 'مبارکه', ownerName: 'سبزپک', description: 'بسته‌های ۵۰ عددی؛ مناسب کافه و رستوران.', createdAt: new Date().toISOString() }
   ],
   requests: [
-    { id: 'r1', title: 'خرید کارتن برای بسته‌بندی سفارش‌ها', category: 'بسته‌بندی', quantity: 1500, unit: 'عدد', budget: 10000, city: 'تهران', buyerName: 'فروشگاه آنلاین نمونه', description: 'تحویل در تهران؛ کیفیت یکنواخت و امکان خرید تکراری.', createdAt: new Date().toISOString() },
-    { id: 'r2', title: 'تأمین خرمای عمده برای فروشگاه', category: 'مواد غذایی', quantity: 300, unit: 'کیلوگرم', budget: 160000, city: 'بوشهر', buyerName: 'فروشگاه محلی نمونه', description: 'درجه یک، ترجیحاً با امکان ارسال نمونه.', createdAt: new Date().toISOString() },
-    { id: 'r3', title: 'تجهیز دفتر جدید', category: 'تجهیزات', quantity: 12, unit: 'عدد', budget: 3500000, city: 'کرج', buyerName: 'دفتر خدماتی نمونه', description: 'صندلی اداری سالم با تحویل طی یک هفته.', createdAt: new Date().toISOString() }
+    { id: 'r1', title: 'خرید کارتن برای بسته‌بندی سفارش‌ها', category: 'بسته‌بندی', quantity: 1500, unit: 'عدد', budget: 10000, city: 'باغ ملک', buyerName: 'فروشگاه آنلاین نمونه', description: 'تحویل در باغ ملک؛ کیفیت یکنواخت و امکان خرید تکراری.', createdAt: new Date().toISOString() },
+    { id: 'r2', title: 'تأمین خرمای عمده برای فروشگاه', category: 'مواد غذایی', quantity: 300, unit: 'کیلوگرم', budget: 160000, city: 'مبارکه', buyerName: 'فروشگاه محلی نمونه', description: 'درجه یک، ترجیحاً با امکان ارسال نمونه.', createdAt: new Date().toISOString() },
+    { id: 'r3', title: 'تجهیز دفتر جدید', category: 'تجهیزات', quantity: 12, unit: 'عدد', budget: 3500000, city: 'باغ ملک', buyerName: 'دفتر خدماتی نمونه', description: 'صندلی اداری سالم با تحویل طی یک هفته.', createdAt: new Date().toISOString() }
   ],
   notifications: [
     { id: 'n1', text: 'نمونهٔ نمایشی: یک تطبیق برای درخواست خرید کارتن پیدا شد.', read: false, createdAt: new Date().toISOString() },
@@ -182,8 +182,20 @@ const mapRequest = (row) => ({
 });
 const mapNotification = (row) => ({ id: row.id, text: row.text, read: row.read, createdAt: row.created_at });
 
+const SERVER_ERRORS = [
+  [/invalid login credentials/i, 'ایمیل یا رمز عبور درست نیست.'],
+  [/email not confirmed/i, 'ایمیل هنوز تأیید نشده است؛ ایمیل تأیید را باز کن.'],
+  [/already registered|already exists/i, 'این ایمیل قبلاً ثبت شده است.'],
+  [/least 6|password should be/i, 'رمز عبور باید حداقل ۶ نویسه باشد.'],
+  [/invalid email/i, 'نشانی ایمیل درست نیست.'],
+  [/rate limit|too many/i, 'تعداد تلاش‌ها زیاد است؛ کمی صبر کن و دوباره امتحان کن.'],
+  [/row-level security|permission denied/i, 'دسترسی برای این کار وجود ندارد.'],
+  [/fetch|network/i, 'ارتباط با سرور برقرار نشد.']
+];
 function fail(error) {
-  throw new Error(error?.message ? `خطای سرور: ${error.message}` : 'ارتباط با سرور برقرار نشد.');
+  const message = String(error?.message || '');
+  const hit = SERVER_ERRORS.find(([pattern]) => pattern.test(message));
+  throw new Error(hit ? hit[1] : 'عملیات انجام نشد؛ دوباره تلاش کن.');
 }
 
 const supabaseApi = {
@@ -209,11 +221,11 @@ const supabaseApi = {
   async signUp({ email, password, name }) {
     const sb = await client();
     const { data, error } = await sb.auth.signUp({
-      email, password, options: { data: { display_name: name || String(email).split('@')[0] } }
+      email, password, options: { emailRedirectTo: window.location.origin + window.location.pathname, data: { display_name: name || String(email).split('@')[0] } }
     });
     if (error) fail(error);
     if (!data?.session) {
-      throw new Error('حساب ساخته شد، اما ورود نیاز به تأیید ایمیل دارد. در Supabase گزینهٔ «Confirm email» را خاموش کن یا ایمیل تأیید را باز کن.');
+      throw new Error('حساب ساخته شد؛ ایمیل تأیید را باز کن و سپس وارد شو.');
     }
     return data.user;
   },
