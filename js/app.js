@@ -53,6 +53,124 @@ function iconPin() {
 function iconSearch() {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>';
 }
+function iconMic() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>';
+}
+
+/* ---------- دستیار صوتی ---------- */
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognizer = null;
+let listening = false;
+
+const VOICE_COMMANDS = [
+  { match: ['ثبت کالا', 'کالای جدید', 'کالای قابل فروش'], run: () => openEntryModal('listing'), say: 'فرم ثبت کالا باز شد.' },
+  { match: ['ثبت درخواست', 'درخواست جدید'], run: () => openEntryModal('request'), say: 'فرم ثبت درخواست خرید باز شد.' },
+  { match: ['اعلان', 'پیام‌های تازه'], run: () => setView('notifications'), say: 'اعلان‌ها باز شد.' },
+  { match: ['حساب', 'ورود', 'ثبت نام', 'ثبت‌نام'], run: () => setView('account'), say: 'حساب من باز شد.' },
+  { match: ['تطبیق'], run: () => setView('matches'), say: 'تطبیق‌های پیشنهادی باز شد.' },
+  { match: ['درخواست'], run: () => setView('requests'), say: 'درخواست‌های خرید باز شد.' },
+  { match: ['بازار', 'کالا'], run: () => setView('market'), say: 'بازار کالا باز شد.' },
+  { match: ['دستیار'], run: () => setView('assistant'), say: 'دستیار انتخاب باز شد.' },
+  { match: ['خانه', 'صفحهٔ اصلی'], run: () => setView('home'), say: 'خانه باز شد.' }
+];
+
+function normalizeVoice(text) {
+  return String(text || '').replace(/[\u200c\u200e\u200f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function speak(text) {
+  const said = normalizeVoice(text);
+  if (!said || !window.speechSynthesis) return;
+  try {
+    speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(said);
+    utter.lang = 'fa-IR';
+    speechSynthesis.speak(utter);
+  } catch { /* گفتار اختیاری است */ }
+}
+
+function paintMic(on) {
+  listening = on;
+  document.querySelectorAll('#assistantMic, .voice-button, .nav-voice').forEach((el) => {
+    el.classList.toggle('listening', on);
+  });
+}
+
+function runVoiceCommand(text) {
+  const said = normalizeVoice(text);
+  if (!said) return;
+  const hit = VOICE_COMMANDS.find((command) => command.match.some((word) => said.includes(word)));
+  if (!hit) {
+    const reply = 'دستور را نفهمیدم. مثلاً بگو «برو بازار» یا «ثبت کالا».';
+    showToast(reply);
+    speak(reply);
+    return;
+  }
+  hit.run();
+  showToast(hit.say);
+  speak(hit.say);
+}
+
+function askAssistant(question) {
+  const text = String(question || '').trim();
+  if (!text) return;
+  const answer = assistantAnswer(text);
+  state.chat.push({ role: 'user', text });
+  state.chat.push({ role: 'ai', text: answer });
+  try { localStorage.setItem(CHAT_KEY, JSON.stringify(state.chat.slice(-40))); } catch { /* بی‌اهمیت */ }
+  render();
+  document.getElementById('assistantInput')?.focus();
+  speak(answer.replace(/\n+/g, ' ').slice(0, 240));
+}
+
+function stopVoice() {
+  paintMic(false);
+  if (recognizer) { try { recognizer.stop(); } catch { /* بی‌اهمیت */ } }
+}
+
+function toggleVoice(mode) {
+  if (!SpeechRecognition) {
+    showToast('این مرورگر ضبط صدا را پشتیبانی نمی‌کند؛ صفحه را در Safari باز کن.');
+    return;
+  }
+  if (listening) { stopVoice(); return; }
+  const input = mode === 'assistant' ? document.getElementById('assistantInput') : null;
+  if (input) input.value = '';
+  recognizer = new SpeechRecognition();
+  recognizer.lang = 'fa-IR';
+  recognizer.interimResults = true;
+  recognizer.continuous = false;
+  recognizer.maxAlternatives = 1;
+  let heard = '';
+  recognizer.onstart = () => {
+    paintMic(true);
+    showToast(mode === 'assistant' ? 'گوش می‌دهم؛ پرسشت را بگو…' : 'دستورت را بگو…');
+  };
+  recognizer.onresult = (event) => {
+    let text = '';
+    for (let i = 0; i < event.results.length; i += 1) text += event.results[i][0].transcript;
+    heard = text;
+    if (input) input.value = text;
+  };
+  recognizer.onerror = (event) => {
+    const reasons = {
+      'not-allowed': 'اجازهٔ میکروفن داده نشد؛ آن را در تنظیمات مرورگر فعال کن.',
+      'service-not-allowed': 'اجازهٔ میکروفن داده نشد؛ آن را در تنظیمات مرورگر فعال کن.',
+      'no-speech': 'صدایی نشنیدم؛ دوباره میکروفن را بزن.',
+      'audio-capture': 'میکروفن پیدا نشد.',
+      network: 'تشخیص گفتار به سرویس مرورگر نیاز دارد؛ این صفحه را در Safari باز کن.'
+    };
+    showToast(reasons[event.error] || 'ضبط صدا قطع شد.');
+  };
+  recognizer.onend = () => {
+    paintMic(false);
+    if (!heard.trim()) return;
+    if (mode === 'assistant') askAssistant(heard);
+    else runVoiceCommand(heard);
+  };
+  try { recognizer.start(); } catch { paintMic(false); }
+}
 
 /* ---------- نوار وضعیت و سرصفحه ---------- */
 
@@ -258,9 +376,10 @@ function renderAssistant() {
     </div>
     <form class="chat-form" id="assistantForm">
       <input id="assistantInput" type="text" placeholder="مثلاً: برای خرید کارتن چه گزینه‌ای هست؟" autocomplete="off" required>
+      <button class="btn btn-light mic-btn" type="button" id="assistantMic" data-action="voice" aria-label="پرسیدن با صدا" title="پرسیدن با صدا">${iconMic()}</button>
       <button class="btn btn-primary" type="submit">پرسیدن</button>
     </form>
-    <div class="assistant-disclaimer">این دستیار هنوز به مدل هوش مصنوعی وصل نیست. اتصال به مدل در مرحلهٔ سرور انجام می‌شود تا کلید API مخفی بماند.</div>
+    <div class="assistant-disclaimer">این دستیار هنوز به مدل هوش مصنوعی وصل نیست. میکروفن از تشخیص گفتار خود مرورگر استفاده می‌کند و در Safari بهتر کار می‌کند. اتصال به مدل در مرحلهٔ سرور انجام می‌شود تا کلید API مخفی بماند.</div>
   </section>`;
 }
 
@@ -486,6 +605,8 @@ document.addEventListener('click', (event) => {
   if (!action) return;
   const name = action.dataset.action;
 
+  if (name === 'voice') toggleVoice('assistant');
+  if (name === 'voice-command') toggleVoice('command');
   if (name === 'new-listing') openEntryModal('listing');
   if (name === 'new-request') openEntryModal('request');
   if (name === 'close-modal') closeModal();
@@ -600,14 +721,7 @@ document.addEventListener('submit', async (event) => {
 
   if (form.id === 'assistantForm') {
     event.preventDefault();
-    const input = document.getElementById('assistantInput');
-    const question = input.value.trim();
-    if (!question) return;
-    state.chat.push({ role: 'user', text: question });
-    state.chat.push({ role: 'ai', text: assistantAnswer(question) });
-    try { localStorage.setItem(CHAT_KEY, JSON.stringify(state.chat.slice(-40))); } catch { /* بی‌اهمیت */ }
-    render();
-    document.getElementById('assistantInput')?.focus();
+    askAssistant(document.getElementById('assistantInput')?.value || '');
   }
 });
 
