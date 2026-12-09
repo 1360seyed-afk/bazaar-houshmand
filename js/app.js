@@ -1,0 +1,639 @@
+import { api, mode, feeRate, feeBreakdown, computeMatches } from './api.js';
+
+const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'سایر'];
+const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر'];
+const CHAT_KEY = 'bazaar-houshmand-chat';
+
+const state = {
+  view: 'home',
+  loading: true,
+  error: '',
+  busy: false,
+  user: null,
+  listings: [],
+  requests: [],
+  notifications: [],
+  chat: [],
+  marketSearch: '',
+  category: 'همه',
+  sort: 'new'
+};
+
+const page = document.getElementById('page');
+const faNumber = (n) => new Intl.NumberFormat('fa-IR').format(Number(n) || 0);
+const faPercent = (n) => `${faNumber(Math.round(n * 1000) / 10)}٪`;
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function formatTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const minutes = (Date.now() - d.getTime()) / 60000;
+  if (minutes < 1) return 'همین حالا';
+  if (minutes < 60) return `${faNumber(Math.round(minutes))} دقیقه پیش`;
+  if (minutes < 1440) return `${faNumber(Math.round(minutes / 60))} ساعت پیش`;
+  return new Intl.DateTimeFormat('fa-IR', { month: 'long', day: 'numeric' }).format(d);
+}
+
+let toastTimer;
+function showToast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+function iconPin() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+}
+function iconSearch() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>';
+}
+
+/* ---------- نوار وضعیت و سرصفحه ---------- */
+
+function paintChrome() {
+  const strip = document.getElementById('modeStrip');
+  const note = document.getElementById('modeNote');
+  if (mode === 'supabase') {
+    strip.className = 'demo-strip ok';
+    strip.textContent = 'متصل به Supabase · کالاها، درخواست‌ها و اعلان‌ها روی سرور ذخیره می‌شوند';
+    note.innerHTML = '<strong>اتصال</strong>Supabase متصل است. دادهٔ مشترک بین کاربران و به‌روزرسانی زنده فعال است.';
+  } else {
+    strip.className = 'demo-strip warn';
+    strip.textContent = 'حالت نمایشی · Supabase تنظیم نشده؛ داده‌ها فقط در همین مرورگر می‌مانند';
+    note.innerHTML = '<strong>اتصال</strong>برای اتصال واقعی، نشانی و کلید عمومی Supabase را در <code>js/config.js</code> بگذار. مراحل در <code>supabase/README.md</code> است.';
+  }
+  const chip = document.getElementById('userName');
+  const avatar = document.getElementById('userAvatar');
+  if (state.user) {
+    chip.textContent = state.user.name || state.user.email || 'حساب من';
+    avatar.textContent = String(state.user.name || state.user.email || '؟').slice(0, 1);
+  } else {
+    chip.textContent = 'ورود / ثبت‌نام';
+    avatar.textContent = '؟';
+  }
+  const unread = state.notifications.filter((n) => !n.read).length;
+  const badge = document.getElementById('notificationBadge');
+  badge.textContent = faNumber(unread);
+  badge.hidden = !unread;
+}
+
+/* ---------- اجزای صفحه ---------- */
+
+function header(title, subtitle, button = '') {
+  return `<div class="page-head"><div><div class="eyebrow">بازار هوشمند · ${mode === 'supabase' ? 'نسخهٔ متصل' : 'نسخهٔ نمایشی'}</div><h1>${title}</h1><p>${subtitle}</p></div>${button}</div>`;
+}
+
+function itemCard(item) {
+  return `<article class="listing-card">
+    <div class="listing-main">
+      <div class="listing-info">
+        <div class="item-symbol">${escapeHtml(item.category.slice(0, 1))}</div>
+        <div>
+          <h3 class="listing-title">${escapeHtml(item.title)}</h3>
+          <p class="listing-description">${escapeHtml(item.description || '')}</p>
+        </div>
+      </div>
+      <div class="listing-price"><strong>${faNumber(item.price)} تومان</strong><small>برای هر ${escapeHtml(item.unit)}</small></div>
+    </div>
+    <div class="listing-meta">
+      <div class="meta-line">
+        <span>${iconPin()} ${escapeHtml(item.city)}</span>
+        <span>${faNumber(item.quantity)} ${escapeHtml(item.unit)}</span>
+        <span class="tag">${escapeHtml(item.category)}</span>
+        <span class="tag">${escapeHtml(item.ownerName)}</span>
+      </div>
+      <button class="btn btn-light btn-small" data-action="deal" data-listing="${escapeHtml(item.id)}">ثبت معامله</button>
+    </div>
+  </article>`;
+}
+
+function requestCard(req) {
+  return `<article class="request-card">
+    <h3>${escapeHtml(req.title)}</h3>
+    <p>${escapeHtml(req.description || '')}</p>
+    <div class="request-details">
+      <span class="request-detail">${escapeHtml(req.category)}</span>
+      <span class="request-detail">${faNumber(req.quantity)} ${escapeHtml(req.unit)}</span>
+      <span class="request-detail">بودجه تا ${faNumber(req.budget)} تومان / ${escapeHtml(req.unit)}</span>
+      <span class="request-detail">${escapeHtml(req.city)}</span>
+    </div>
+    <div class="listing-meta">
+      <span class="meta-line">خریدار: ${escapeHtml(req.buyerName)}</span>
+      <button class="btn btn-quiet btn-small" data-action="deal" data-request="${escapeHtml(req.id)}">پیشنهاد معامله</button>
+    </div>
+  </article>`;
+}
+
+function matchCard(m) {
+  const quantity = Math.min(m.listing.quantity, m.req.quantity);
+  const { sellerFee, buyerFee, buyerTotal, sellerPayout } = feeBreakdown(m.listing.price, quantity);
+  return `<article class="match-card">
+    <div class="match-card-top">
+      <div>
+        <h3>${escapeHtml(m.listing.title)}</h3>
+        <p>برای درخواست: ${escapeHtml(m.req.title)}</p>
+      </div>
+      <span class="score-pill">${faNumber(m.score)}٪ تطبیق</span>
+    </div>
+    <div class="match-reason">${escapeHtml(m.reasons.slice(0, 3).join(' · '))}</div>
+    <div class="match-reason">نمونهٔ ${faNumber(quantity)} ${escapeHtml(m.listing.unit)} با کارمزد ۲٪ از هر طرف: پرداختی خریدار ${faNumber(buyerTotal)} تومان، دریافتی فروشنده ${faNumber(sellerPayout)} تومان (کارمزد ${faNumber(sellerFee + buyerFee)} تومان)</div>
+    <button class="btn btn-quiet btn-small" data-action="deal" data-listing="${escapeHtml(m.listing.id)}" data-request="${escapeHtml(m.req.id)}">ثبت معامله</button>
+  </article>`;
+}
+
+/* ---------- نماها ---------- */
+
+function renderHome() {
+  const matches = computeMatches(state.listings, state.requests).slice(0, 2);
+  const recent = state.listings.slice(0, 3);
+  return `${header('بازار شفاف، انتخاب هوشمند', 'کالا و نیازت را ثبت کن؛ گزینه‌های مرتبط را یک‌جا ببین.')}
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="hero-kicker"><span class="live-dot"></span> مناسب کسب‌وکارها و خریدهای شخصی</div>
+      <h1>از ثبت کالا تا پیدا کردن<br>خریدار مناسب، ساده‌تر.</h1>
+      <p>بازار هوشمند به خریدار و فروشنده کمک می‌کند اطلاعات روشن‌تری ببینند و گزینه‌های مرتبط را سریع‌تر پیدا کنند.</p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" data-action="new-listing">＋ ثبت کالای قابل فروش</button>
+        <button class="btn btn-light" data-action="new-request">ثبت درخواست خرید</button>
+      </div>
+    </div>
+    <div class="hero-visual" aria-hidden="true">
+      <div class="orbit"><div class="orbit-core">⇄</div><span class="orbit-tag one">کالا</span><span class="orbit-tag two">درخواست</span><span class="orbit-tag three">تطبیق</span></div>
+    </div>
+  </section>
+  <section class="stats">
+    <div class="stat-card"><span class="stat-icon">▤</span><div><strong>${faNumber(state.listings.length)}</strong><small>کالای فعال در بازار</small></div></div>
+    <div class="stat-card"><span class="stat-icon">⌕</span><div><strong>${faNumber(state.requests.length)}</strong><small>درخواست خرید</small></div></div>
+    <div class="stat-card"><span class="stat-icon">⇄</span><div><strong>${faNumber(computeMatches(state.listings, state.requests).length)}</strong><small>تطبیق پیشنهادی</small></div></div>
+  </section>
+  <section class="match-preview">
+    <div class="match-preview-top">
+      <div><h2>تطبیق‌های پیشنهادی</h2><p>پیشنهادها با قواعد روشن (دسته‌بندی، شهر، مقدار، بودجه) ساخته می‌شوند.</p></div>
+      <button class="text-link" data-view="matches">دیدن همهٔ تطبیق‌ها ←</button>
+    </div>
+    <div class="match-grid">${matches.length ? matches.map(matchCard).join('') : '<div class="empty-state">هنوز تطبیقی پیدا نشد؛ با ثبت کالا یا درخواست خرید، پیشنهادها ساخته می‌شوند.</div>'}</div>
+  </section>
+  <div class="content-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>تازه‌ترین کالاهای قابل معامله</h2><button class="text-link" data-view="market">بازار کالا ←</button></div>
+      <div class="listing-stack">${recent.length ? recent.map(itemCard).join('') : '<div class="empty-state"><strong>هنوز کالایی ثبت نشده</strong>اولین کالای خودت را ثبت کن.</div>'}</div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>درخواست‌های خرید تازه</h2><button class="text-link" data-view="requests">همهٔ درخواست‌ها ←</button></div>
+      <div class="listing-stack">${state.requests.slice(0, 2).length ? state.requests.slice(0, 2).map(requestCard).join('') : '<div class="empty-state">درخواستی ثبت نشده است.</div>'}</div>
+    </section>
+  </div>
+  ${legalNote()}`;
+}
+
+function listingsForView() {
+  const search = state.marketSearch.toLowerCase();
+  let items = state.listings
+    .filter((x) => state.category === 'همه' || x.category === state.category)
+    .filter((x) => `${x.title} ${x.category} ${x.city} ${x.ownerName}`.toLowerCase().includes(search));
+  if (state.sort === 'price-up') items = [...items].sort((a, b) => a.price - b.price);
+  if (state.sort === 'price-down') items = [...items].sort((a, b) => b.price - a.price);
+  return items;
+}
+
+function listingResultsHtml() {
+  const items = listingsForView();
+  return items.length
+    ? items.map(itemCard).join('')
+    : '<div class="empty-state"><strong>موردی پیدا نشد</strong>واژهٔ دیگری جست‌وجو کن یا دسته‌بندی را تغییر بده.</div>';
+}
+
+function renderMarket() {
+  return `${header('بازار کالا', 'کالاهای ثبت‌شده را جست‌وجو کن و اطلاعات مهم را پیش از معامله مقایسه کن.', '<button class="btn btn-primary" data-action="new-listing">＋ ثبت کالا</button>')}
+  <div class="toolbar">
+    <label class="search-box">${iconSearch()}<input id="marketSearch" type="search" placeholder="جست‌وجوی کالا، شهر یا فروشنده" value="${escapeHtml(state.marketSearch)}" aria-label="جست‌وجوی کالا"></label>
+    <select class="select-control" id="sortListings" aria-label="مرتب‌سازی">
+      <option value="new"${state.sort === 'new' ? ' selected' : ''}>جدیدترین</option>
+      <option value="price-up"${state.sort === 'price-up' ? ' selected' : ''}>قیمت: کم به زیاد</option>
+      <option value="price-down"${state.sort === 'price-down' ? ' selected' : ''}>قیمت: زیاد به کم</option>
+    </select>
+  </div>
+  <div class="category-row">${CATEGORIES.concat('همه').reverse().map((c) => `<button class="category-chip${c === state.category ? ' active' : ''}" data-category="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>
+  <div class="listing-stack" id="listingResults">${listingResultsHtml()}</div>
+  ${legalNote()}`;
+}
+
+function renderRequests() {
+  return `${header('درخواست‌های خرید', 'نیازهای ثبت‌شده را ببین و اگر کالای متناسب داری، پیشنهاد معامله بده.', '<button class="btn btn-primary" data-action="new-request">＋ ثبت درخواست</button>')}
+  <div class="listing-stack">${state.requests.length ? state.requests.map(requestCard).join('') : '<div class="empty-state"><strong>درخواستی ثبت نشده</strong>اولین درخواست خرید را ثبت کن تا فروشندگان آن را ببینند.</div>'}</div>
+  ${legalNote()}`;
+}
+
+function renderMatches() {
+  const matches = computeMatches(state.listings, state.requests);
+  return `${header('تطبیق هوشمند', 'کالاها و درخواست‌های هم‌دسته را بر اساس شهر، مقدار و بودجه مقایسه کن.')}
+  <div class="legal-note" style="margin:0 0 14px"><strong>توضیح امتیاز</strong>این امتیاز از قواعد روشن (نه مدل هوش مصنوعی) به دست می‌آید و ضمانت معامله نیست.</div>
+  ${matches.length ? `<div class="match-grid">${matches.map(matchCard).join('')}</div>` : '<div class="empty-state"><strong>هنوز تطبیقی وجود ندارد</strong>برای دیدن پیشنهاد، کالا و درخواست هم‌دسته ثبت کن.</div>'}
+  ${legalNote()}`;
+}
+
+function renderAssistant() {
+  const messages = state.chat.length ? state.chat : [{
+    role: 'ai',
+    text: 'سلام. من در این مرحله می‌توانم کالاها و درخواست‌های ثبت‌شده را با جست‌وجوی ساده در متن پیدا کنم؛ به مدل زبانی وصل نیستم. مثلاً بپرس: «برای خرید کارتن چه گزینه‌ای هست؟»'
+  }];
+  return `${header('دستیار انتخاب', 'برای مقایسهٔ گزینه‌های موجود سؤال بپرس؛ پاسخ‌ها از داده‌های همین بازار ساخته می‌شوند.')}
+  <section class="assistant-shell">
+    <div class="assistant-head">
+      <div class="assistant-avatar">د</div>
+      <div><strong>دستیار بازار</strong><small>جست‌وجوی محلی · بدون اتصال به مدل زبانی</small></div>
+      <span class="assistant-status">● ${mode === 'supabase' ? 'دادهٔ زنده' : 'دادهٔ نمایشی'}</span>
+    </div>
+    <div class="chat-messages" id="chatMessages">${messages.map((m) => `<div class="bubble ${m.role === 'user' ? 'user' : 'ai'}">${escapeHtml(m.text)}</div>`).join('')}</div>
+    <div class="suggestions">
+      <button class="suggestion" data-prompt="برای خرید کارتن چه گزینه‌ای هست؟">گزینه‌های خرید کارتن</button>
+      <button class="suggestion" data-prompt="کدام کالاها در تهران موجودند؟">کالاهای تهران</button>
+      <button class="suggestion" data-prompt="برای فروش خرما چه درخواستی هست؟">درخواست خرما</button>
+    </div>
+    <form class="chat-form" id="assistantForm">
+      <input id="assistantInput" type="text" placeholder="مثلاً: برای خرید کارتن چه گزینه‌ای هست؟" autocomplete="off" required>
+      <button class="btn btn-primary" type="submit">پرسیدن</button>
+    </form>
+    <div class="assistant-disclaimer">این دستیار هنوز به مدل هوش مصنوعی وصل نیست. اتصال به مدل در مرحلهٔ سرور انجام می‌شود تا کلید API مخفی بماند.</div>
+  </section>`;
+}
+
+function renderNotifications() {
+  return `${header('اعلان‌ها', 'به‌روزرسانی‌های مربوط به کالاها، درخواست‌ها و معاملات.', `<button class="btn btn-light" data-action="mark-read">خوانده‌شده کردن همه</button>`)}
+  <div class="notification-list">${state.notifications.length ? state.notifications.map((n) => `<article class="notification-item ${n.read ? 'read' : 'unread'}">
+      <span class="notification-dot"></span>
+      <div><strong>${escapeHtml(n.text)}</strong><p>${mode === 'supabase' ? 'از سرور بازار هوشمند' : 'نمونهٔ نمایشی · فقط در این مرورگر'}</p><time>${escapeHtml(formatTime(n.createdAt))}</time></div>
+    </article>`).join('') : '<div class="empty-state"><strong>اعلانی نیست</strong>وقتی کالای مرتبط با درخواست تو ثبت شود، اینجا نمایش داده می‌شود.</div>'}</div>`;
+}
+
+function renderAccount() {
+  if (state.user) {
+    return `${header('حساب من', 'اطلاعات حساب و وضعیت اتصال این نسخه.')}
+    <section class="panel">
+      <div class="panel-head"><h2>${escapeHtml(state.user.name || 'کاربر بازار')}</h2><span class="tag">${mode === 'supabase' ? 'حساب واقعی' : 'حساب نمایشی'}</span></div>
+      <div class="meta-line">ایمیل: ${escapeHtml(state.user.email || '—')}</div>
+      <div class="form-actions"><button class="btn btn-light" data-action="signout">خروج از حساب</button></div>
+      <p class="form-note">${mode === 'supabase' ? 'این حساب روی Supabase ساخته شده و بین دستگاه‌ها مشترک است.' : 'این یک ورود نمایشی است و روی سرور ذخیره نمی‌شود.'}</p>
+    </section>`;
+  }
+
+  const note = mode === 'supabase'
+    ? 'با ایمیل و رمز عبور وارد شو. برای ساخت حساب جدید، نام کسب‌وکار یا نام خودت را هم وارد کن.'
+    : 'حالت نمایشی: هر ایمیل و رمز عبوری پذیرفته می‌شود و هیچ داده‌ای به سرور نمی‌رود.';
+
+  return `${header('ورود به بازار هوشمند', 'برای ثبت کالا، درخواست و معامله به حساب نیاز داری.')}
+  <div class="content-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>ورود</h2></div>
+      <form id="authSignIn">
+        <div class="form-grid">
+          <div class="form-field full"><label for="signinEmail">ایمیل</label><input class="form-control" id="signinEmail" name="email" type="email" required autocomplete="email" placeholder="name@example.com"></div>
+          <div class="form-field full"><label for="signinPassword">رمز عبور</label><input class="form-control" id="signinPassword" name="password" type="password" required autocomplete="current-password" minlength="6"></div>
+        </div>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">ورود</button></div>
+        <p class="form-note">${note}</p>
+      </form>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>ساخت حساب</h2></div>
+      <form id="authSignUp">
+        <div class="form-grid">
+          <div class="form-field full"><label for="signupName">نام یا نام کسب‌وکار</label><input class="form-control" id="signupName" name="name" required maxlength="60" placeholder="مثلاً فروشگاه نمونه"></div>
+          <div class="form-field full"><label for="signupEmail">ایمیل</label><input class="form-control" id="signupEmail" name="email" type="email" required autocomplete="email"></div>
+          <div class="form-field full"><label for="signupPassword">رمز عبور</label><input class="form-control" id="signupPassword" name="password" type="password" required autocomplete="new-password" minlength="6"></div>
+        </div>
+        <div class="form-actions"><button class="btn btn-quiet" type="submit">ساخت حساب</button></div>
+        <p class="form-note">${note}</p>
+      </form>
+    </section>
+  </div>`;
+}
+
+function legalNote() {
+  return `<div class="legal-note"><strong>پیش از معامله</strong>قیمت، مقدار، کیفیت، هزینه و زمان تحویل را مستقیم با طرف مقابل تأیید کن. کارمزد این پلتفرم ۲٪ از فروشنده و ۲٪ از خریدار است. این نسخه پرداخت واقعی انجام نمی‌دهد.</div>`;
+}
+
+const renderers = {
+  home: renderHome, market: renderMarket, requests: renderRequests,
+  matches: renderMatches, assistant: renderAssistant,
+  notifications: renderNotifications, account: renderAccount
+};
+
+function render() {
+  if (!renderers[state.view]) state.view = 'home';
+  const errorBlock = state.error
+    ? `<div class="legal-note" style="margin:0 0 14px;border-right-color:var(--red)"><strong>خطا</strong>${escapeHtml(state.error)}</div>`
+    : '';
+  page.innerHTML = state.loading && !state.listings.length && !state.requests.length
+    ? `<div class="empty-state">در حال بارگذاری…</div>`
+    : errorBlock + renderers[state.view]();
+  document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === state.view));
+  paintChrome();
+  if (state.view === 'assistant') {
+    const box = document.getElementById('chatMessages');
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+}
+
+function setView(view) {
+  state.view = view;
+  location.hash = view;
+  render();
+}
+
+/* ---------- بارگذاری داده ---------- */
+
+async function refresh() {
+  try {
+    const [user, data] = await Promise.all([api.getUser(), api.fetchData()]);
+    state.user = user;
+    state.listings = data.listings;
+    state.requests = data.requests;
+    state.notifications = data.notifications;
+    state.error = '';
+  } catch (error) {
+    state.error = error?.message || 'بارگذاری داده ممکن نشد.';
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+/* ---------- مودال‌ها ---------- */
+
+function showModal(html) {
+  document.getElementById('modalContent').innerHTML = html;
+  document.getElementById('modalBackdrop').hidden = false;
+}
+function closeModal() {
+  document.getElementById('modalBackdrop').hidden = true;
+  document.getElementById('modalContent').innerHTML = '';
+}
+
+function openEntryModal(type) {
+  const listing = type === 'listing';
+  showModal(`<div class="modal-head">
+      <div><h2 id="modalTitle">${listing ? 'ثبت کالای قابل فروش' : 'ثبت درخواست خرید'}</h2><p>${mode === 'supabase' ? 'اطلاعات روی سرور ذخیره می‌شود و برای همه قابل مشاهده است.' : 'حالت نمایشی: اطلاعات فقط در همین مرورگر ذخیره می‌شود.'}</p></div>
+      <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
+    </div>
+    <form id="entryForm" data-type="${type}">
+      <div class="form-grid">
+        <div class="form-field full"><label for="entryTitle">${listing ? 'نام کالا' : 'چه کالایی نیاز داری؟'}</label><input class="form-control" id="entryTitle" name="title" required maxlength="90" placeholder="مثلاً کارتن سه‌لایه سایز متوسط"></div>
+        <div class="form-field"><label for="entryCategory">دسته‌بندی</label><select class="form-control" id="entryCategory" name="category" required>${CATEGORIES.map((c) => `<option>${escapeHtml(c)}</option>`).join('')}</select></div>
+        <div class="form-field"><label for="entryCity">شهر</label><input class="form-control" id="entryCity" name="city" required maxlength="40" placeholder="مثلاً تهران"></div>
+        <div class="form-field"><label for="entryQuantity">${listing ? 'موجودی' : 'مقدار مورد نیاز'}</label><input class="form-control" id="entryQuantity" name="quantity" type="number" min="1" step="1" required placeholder="مثلاً 100"></div>
+        <div class="form-field"><label for="entryUnit">واحد</label><select class="form-control" id="entryUnit" name="unit">${UNITS.map((u) => `<option>${escapeHtml(u)}</option>`).join('')}</select></div>
+        <div class="form-field full"><label for="entryPrice">${listing ? 'قیمت پیشنهادی به تومان (برای هر واحد)' : 'حداکثر بودجه به تومان (برای هر واحد)'}</label><input class="form-control" id="entryPrice" name="price" type="number" min="0" step="1000" required placeholder="مثلاً 100000"></div>
+        <div class="form-field full"><label for="entryDescription">توضیح</label><textarea class="form-control" id="entryDescription" name="description" maxlength="400" placeholder="شرایط تحویل، کیفیت، حداقل سفارش…"></textarea></div>
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
+      <p class="form-note">کارمزد معامله از هر طرف ۲٪ است و هنگام ثبت معامله نمایش داده می‌شود.</p>
+    </form>`);
+}
+
+function openDealModal({ listing, req }) {
+  const listingQty = Number(listing?.quantity) || 0;
+  const reqQty = Number(req?.quantity) || 0;
+  const quantity = listingQty ? Math.min(listingQty, reqQty || listingQty) : (reqQty || 1);
+  const unitPrice = Number(listing?.price ?? req?.budget ?? 0);
+  const fees = feeBreakdown(unitPrice, quantity);
+  const title = listing ? listing.title : (req ? req.title : 'معامله');
+  showModal(`<div class="modal-head">
+      <div><h2 id="modalTitle">ثبت معامله</h2><p>${escapeHtml(title)} · کارمزد ${faPercent(feeRate)} از فروشنده و ${faPercent(feeRate)} از خریدار</p></div>
+      <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
+    </div>
+    <form id="dealForm" data-listing="${escapeHtml(listing?.id || '')}" data-request="${escapeHtml(req?.id || '')}" data-seller="${escapeHtml(listing?.ownerId || '')}" data-buyer="${escapeHtml(req?.buyerId || '')}">
+      <div class="form-grid">
+        <div class="form-field"><label for="dealQuantity">مقدار معامله (${escapeHtml(listing?.unit || req?.unit || 'عدد')})</label><input class="form-control" id="dealQuantity" name="quantity" type="number" min="1" step="1" value="${quantity}" required></div>
+        <div class="form-field"><label for="dealPrice">قیمت هر واحد (تومان)</label><input class="form-control" id="dealPrice" name="price" type="number" min="0" step="1000" value="${unitPrice}" required></div>
+      </div>
+      <div class="fee-table" id="dealFees" style="margin-top:14px">
+        <div class="fee-row"><span>مبلغ کالا</span><strong data-fee="amount">${faNumber(fees.amount)}</strong></div>
+        <div class="fee-row fee"><span>کارمزد فروشنده (${faPercent(feeRate)})</span><strong data-fee="sellerFee">${faNumber(fees.sellerFee)}</strong></div>
+        <div class="fee-row fee"><span>کارمزد خریدار (${faPercent(feeRate)})</span><strong data-fee="buyerFee">${faNumber(fees.buyerFee)}</strong></div>
+        <div class="fee-row"><span>دریافتی فروشنده</span><strong data-fee="sellerPayout">${faNumber(fees.sellerPayout)}</strong></div>
+        <div class="fee-row total"><span>پرداختی خریدار</span><strong data-fee="buyerTotal">${faNumber(fees.buyerTotal)}</strong></div>
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">ثبت پیشنهاد معامله</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
+      <p class="form-note">در این مرحله معامله فقط ثبت و به طرفین اطلاع داده می‌شود؛ پرداخت و آزادسازی وجه در مرحلهٔ بعد (درگاه پرداخت) اضافه می‌شود.</p>
+    </form>`);
+}
+
+function updateDealFees(form) {
+  const quantity = Number(form.querySelector('#dealQuantity')?.value) || 0;
+  const price = Number(form.querySelector('#dealPrice')?.value) || 0;
+  const fees = feeBreakdown(price, quantity);
+  const box = document.getElementById('dealFees');
+  if (!box) return;
+  box.querySelector('[data-fee="amount"]').textContent = faNumber(fees.amount);
+  box.querySelector('[data-fee="sellerFee"]').textContent = faNumber(fees.sellerFee);
+  box.querySelector('[data-fee="buyerFee"]').textContent = faNumber(fees.buyerFee);
+  box.querySelector('[data-fee="sellerPayout"]').textContent = faNumber(fees.sellerPayout);
+  box.querySelector('[data-fee="buyerTotal"]').textContent = faNumber(fees.buyerTotal);
+}
+
+/* ---------- دستیار محلی ---------- */
+
+function assistantAnswer(question) {
+  const words = question.toLowerCase().split(/[\s،؟?!.]+/).filter((w) => w.length > 2);
+  const listings = state.listings
+    .map((item) => ({ item, score: words.reduce((n, w) => n + (`${item.title} ${item.category} ${item.city} ${item.ownerName}`.toLowerCase().includes(w) ? 1 : 0), 0) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+  if (listings.length) {
+    const lines = listings.map((x) => `• ${x.item.title} — ${faNumber(x.item.quantity)} ${x.item.unit}، ${faNumber(x.item.price)} تومان برای هر ${x.item.unit}، ${x.item.city}`);
+    return `این گزینه‌ها بیشترین ارتباط را با پرسش تو دارند:\n${lines.join('\n')}\n\nاین نتیجهٔ جست‌وجوی ساده در متن است؛ موجودی، قیمت و شرایط را باید مستقیم بررسی کنی.`;
+  }
+  const requests = state.requests.filter((r) => words.some((w) => `${r.title} ${r.category} ${r.city}`.toLowerCase().includes(w)));
+  if (requests.length) {
+    return `این درخواست‌ها ممکن است مرتبط باشند:\n${requests.slice(0, 3).map((r) => `• ${r.title} — ${r.city}، ${faNumber(r.quantity)} ${r.unit}`).join('\n')}\n\nپیشنهاد نهایی را با شرایط واقعی طرفین بسنج.`;
+  }
+  return 'در داده‌های فعلی مورد روشنی پیدا نکردم. نام کالا، دسته‌بندی یا شهر را دقیق‌تر بنویس؛ یا یک کالا/درخواست ثبت کن. این دستیار هنوز به مدل زبانی وصل نیست.';
+}
+
+/* ---------- تعامل‌ها ---------- */
+
+document.addEventListener('click', (event) => {
+  const viewLink = event.target.closest('[data-view]');
+  if (viewLink) {
+    event.preventDefault();
+    setView(viewLink.dataset.view);
+    return;
+  }
+
+  const categoryButton = event.target.closest('[data-category]');
+  if (categoryButton) {
+    state.category = categoryButton.dataset.category;
+    render();
+    return;
+  }
+
+  const prompt = event.target.closest('[data-prompt]');
+  if (prompt) {
+    const input = document.getElementById('assistantInput');
+    if (input) { input.value = prompt.dataset.prompt; input.focus(); }
+    return;
+  }
+
+  const action = event.target.closest('[data-action]');
+  if (!action) return;
+  const name = action.dataset.action;
+
+  if (name === 'new-listing') openEntryModal('listing');
+  if (name === 'new-request') openEntryModal('request');
+  if (name === 'close-modal') closeModal();
+
+  if (name === 'deal') {
+    const listing = state.listings.find((l) => l.id === action.dataset.listing);
+    const req = state.requests.find((r) => r.id === action.dataset.request);
+    if (listing || req) openDealModal({ listing, req });
+  }
+
+  if (name === 'mark-read') {
+    api.markNotificationsRead()
+      .then(() => { state.notifications = state.notifications.map((n) => ({ ...n, read: true })); render(); })
+      .catch((error) => showToast(error.message));
+  }
+
+  if (name === 'signout') {
+    api.signOut().then(() => { state.user = null; showToast('از حساب خارج شدی.'); return refresh(); });
+  }
+});
+
+document.getElementById('modalBackdrop').addEventListener('click', (event) => {
+  if (event.target.id === 'modalBackdrop') closeModal();
+});
+
+document.addEventListener('submit', async (event) => {
+  const form = event.target;
+
+  if (form.id === 'entryForm') {
+    event.preventDefault();
+    if (state.busy) return;
+    const data = new FormData(form);
+    const type = form.dataset.type;
+    const payload = {
+      title: String(data.get('title') || '').trim(),
+      category: String(data.get('category') || ''),
+      city: String(data.get('city') || '').trim(),
+      quantity: Number(data.get('quantity')),
+      unit: String(data.get('unit') || 'عدد'),
+      description: String(data.get('description') || '').trim()
+    };
+    const price = Number(data.get('price'));
+    if (!payload.title || !payload.city || payload.quantity <= 0 || price < 0) { showToast('همهٔ فیلدهای لازم را کامل کن.'); return; }
+    state.busy = true;
+    try {
+      if (type === 'listing') await api.addListing({ ...payload, price });
+      else await api.addRequest({ ...payload, budget: price });
+      closeModal();
+      await refresh();
+      setView(type === 'listing' ? 'market' : 'requests');
+      showToast(type === 'listing' ? 'کالا ثبت شد.' : 'درخواست خرید ثبت شد.');
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
+  if (form.id === 'dealForm') {
+    event.preventDefault();
+    if (state.busy) return;
+    const data = new FormData(form);
+    const unitPrice = Number(data.get('price'));
+    const quantity = Number(data.get('quantity'));
+    if (quantity <= 0 || unitPrice < 0) { showToast('مقدار و قیمت را درست وارد کن.'); return; }
+    state.busy = true;
+    try {
+      await api.addDeal({
+        listingId: form.dataset.listing || null,
+        requestId: form.dataset.request || null,
+        sellerId: form.dataset.seller || undefined,
+        buyerId: form.dataset.buyer || undefined,
+        unitPrice,
+        quantity
+      });
+      const fees = feeBreakdown(unitPrice, quantity);
+      closeModal();
+      showToast(`معامله ثبت شد. کارمزد کل ${faNumber(fees.sellerFee + fees.buyerFee)} تومان (۲٪ + ۲٪).`);
+      await refresh();
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
+  if (form.id === 'authSignIn' || form.id === 'authSignUp') {
+    event.preventDefault();
+    const data = new FormData(form);
+    const email = String(data.get('email') || '').trim();
+    const password = String(data.get('password') || '');
+    const name = String(data.get('name') || '').trim();
+    try {
+      if (form.id === 'authSignIn') await api.signIn({ email, password });
+      else await api.signUp({ email, password, name });
+      closeModal();
+      await refresh();
+      showToast('خوش آمدی.');
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+
+  if (form.id === 'assistantForm') {
+    event.preventDefault();
+    const input = document.getElementById('assistantInput');
+    const question = input.value.trim();
+    if (!question) return;
+    state.chat.push({ role: 'user', text: question });
+    state.chat.push({ role: 'ai', text: assistantAnswer(question) });
+    try { localStorage.setItem(CHAT_KEY, JSON.stringify(state.chat.slice(-40))); } catch { /* بی‌اهمیت */ }
+    render();
+    document.getElementById('assistantInput')?.focus();
+  }
+});
+
+document.addEventListener('input', (event) => {
+  if (event.target.id === 'marketSearch') {
+    state.marketSearch = event.target.value;
+    const results = document.getElementById('listingResults');
+    if (results) results.innerHTML = listingResultsHtml();
+    return;
+  }
+  if (event.target.id === 'dealQuantity' || event.target.id === 'dealPrice') {
+    const form = event.target.closest('form');
+    if (form) updateDealFees(form);
+  }
+});
+
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'sortListings') {
+    state.sort = event.target.value;
+    render();
+  }
+});
+
+window.addEventListener('hashchange', () => {
+  const view = location.hash.slice(1);
+  if (renderers[view]) { state.view = view; render(); }
+});
+
+/* ---------- شروع ---------- */
+
+try { state.chat = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { state.chat = []; }
+state.view = renderers[(location.hash || '#home').slice(1)] ? (location.hash || '#home').slice(1) : 'home';
+
+paintChrome();
+render();
+refresh().then(() => {
+  api.subscribe(() => { refresh(); });
+  api.onAuth(() => { refresh(); });
+});
