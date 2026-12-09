@@ -1,0 +1,52 @@
+name: بررسی روزانهٔ بازار هوشمند
+
+# هر روز ساعت ۹:۰۰ به وقت تهران (۰۵:۳۰ UTC) و با دکمهٔ Run workflow
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: گرفتن کد
+        uses: actions/checkout@v4
+
+      - name: آماده‌کردن Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: بررسی ساختار، ارجاع‌ها و اتصال Supabase
+        run: |
+          set -o pipefail
+          node scripts/qa.mjs 2>&1 | tee qa-report.txt
+
+      - name: بررسی سینتکس ماژول‌ها با esbuild
+        run: |
+          set -o pipefail
+          npx --yes esbuild@0.21.5 \
+            js/app.js js/welcome.js js/scene.js js/api.js js/content.js \
+            --bundle --format=esm --outdir=/tmp/bundle --external:https://* \
+            --log-level=warning 2>&1 | tee -a qa-report.txt
+
+      - name: بارگذاری گزارش
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-report
+          path: qa-report.txt
+          if-no-files-found: ignore
+
+      - name: ساختن Issue در صورت خطا
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="بررسی روزانهٔ بازار هوشمند: خطا در $(date -u +'%Y-%m-%d')"
+          gh issue create --title "$TITLE" --body-file qa-report.txt

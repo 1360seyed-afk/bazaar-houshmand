@@ -41,6 +41,23 @@ function toFaDigits(text) {
   return String(text).replace(/\d[\d,]*\d|\d/g, (m) => faNumber(m.replace(/,/g, '')));
 }
 
+function platformReport() {
+  const listings = state.listings.length;
+  const requests = state.requests.length;
+  const matches = computeMatches(state.listings, state.requests).length;
+  const samples = state.listings.filter((item) => item.sample).length;
+  const who = state.user?.name ? `${state.user.name} عزیز، ` : '';
+  return `${who}بازار هوشمند این بخش‌ها را دارد: خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. `
+    + `همین حالا ${faNumber(listings)} کالا و ${faNumber(requests)} درخواست خرید روی سرور است، ${faNumber(matches)} تطبیق پیشنهادی ساخته شده و ${faNumber(samples)} کالا هم نمونهٔ نمایشی است. `
+    + 'نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست خرید، تطبیق بر اساس دسته‌بندی، شهر، مقدار و بودجه، اعلان فوری، ورود با ایمیل و رمز، کارمزد دو درصد از هر طرف، و دستورهای صوتی. '
+    + 'هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل، و اتصال به اینستاگرام و واتس‌اپ و تلگرام و لینکدین و یوتیوب.';
+}
+
+function speakPlatformReport() {
+  speak(platformReport());
+  showToast('گزارش صوتی بازار پخش می‌شود؛ اگر صدا نیامد، متن پایین همین صفحه است.');
+}
+
 let toastTimer;
 function showToast(text) {
   const el = document.getElementById('toast');
@@ -67,6 +84,7 @@ let recognizer = null;
 let listening = false;
 
 const VOICE_COMMANDS = [
+  { match: ['گزارش', 'چه بخش', 'ام وی پی', 'چی داره'], run: () => speakPlatformReport(), say: 'گزارش صوتی بازار هوشمند را پخش می‌کنم.' },
   { match: ['ثبت کالا', 'کالای جدید', 'کالای قابل فروش'], run: () => openEntryModal('listing'), say: 'فرم ثبت کالا باز شد.' },
   { match: ['ثبت درخواست', 'درخواست جدید'], run: () => openEntryModal('request'), say: 'فرم ثبت درخواست خرید باز شد.' },
   { match: ['اعلان', 'پیام‌های تازه'], run: () => setView('notifications'), say: 'اعلان‌ها باز شد.' },
@@ -301,6 +319,10 @@ function renderHome() {
     <div class="stat-card"><span class="stat-icon">▤</span><div><strong>${faNumber(state.listings.length)}</strong><small>کالای فعال در بازار</small></div></div>
     <div class="stat-card"><span class="stat-icon">⌕</span><div><strong>${faNumber(state.requests.length)}</strong><small>درخواست خرید</small></div></div>
     <div class="stat-card"><span class="stat-icon">⇄</span><div><strong>${faNumber(computeMatches(state.listings, state.requests).length)}</strong><small>تطبیق پیشنهادی</small></div></div>
+  </section>
+  <section class="panel voice-report">
+    <div class="panel-head"><h2>بازار هوشمند چه بخش‌هایی دارد؟</h2><button class="btn btn-quiet btn-small" type="button" data-action="voice-report">شنیدن گزارش صوتی</button></div>
+    <p class="listing-description">خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست، تطبیق، اعلان فوری، ورود با ایمیل و رمز، کارمزد ۲٪ از هر طرف و دستورهای صوتی. هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل و اتصال به شبکه‌های اجتماعی.</p>
   </section>
   <section class="match-preview">
     <div class="match-preview-top">
@@ -623,6 +645,7 @@ document.addEventListener('click', (event) => {
 
   if (name === 'voice') toggleVoice('assistant');
   if (name === 'voice-command') toggleVoice('command');
+  if (name === 'voice-report') speakPlatformReport();
   if (name === 'new-listing') openEntryModal('listing');  if (name === 'new-request') openEntryModal('request');
   if (name === 'close-modal') closeModal();
 
