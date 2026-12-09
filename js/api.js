@@ -123,6 +123,9 @@ const demoApi = {
     const row = {
       id: uid('l'), title: input.title, category: input.category, quantity: Number(input.quantity),
       unit: input.unit, price: Number(input.price), city: input.city, description: input.description || '',
+      cover: input.cover || '', photo: input.photo || '',
+      features: Array.isArray(input.features) ? input.features : [],
+      contentText: input.contentText || '', sample: Boolean(input.sample),
       ownerName: demoUser()?.name || 'کاربر نمایشی', createdAt: new Date().toISOString()
     };
     db.listings.unshift(row);
@@ -173,7 +176,10 @@ const demoApi = {
 const mapListing = (row) => ({
   id: row.id, title: row.title, category: row.category, quantity: Number(row.quantity), unit: row.unit,
   price: Number(row.price), city: row.city, description: row.description || '', ownerId: row.owner_id,
-  ownerName: row.owner_name || 'کاربر بازار', createdAt: row.created_at
+  ownerName: row.owner_name || 'کاربر بازار', createdAt: row.created_at,
+  cover: row.cover || '', photo: row.photo || '',
+  features: Array.isArray(row.features) ? row.features : [],
+  contentText: row.content || '', sample: row.sample === true
 });
 const mapRequest = (row) => ({
   id: row.id, title: row.title, category: row.category, quantity: Number(row.quantity), unit: row.unit,
@@ -266,7 +272,10 @@ const supabaseApi = {
       owner_id: user.id,
       owner_name: user.name,
       title: input.title, category: input.category, quantity: Number(input.quantity),
-      unit: input.unit, price: Number(input.price), city: input.city, description: input.description || ''
+      unit: input.unit, price: Number(input.price), city: input.city, description: input.description || '',
+      cover: input.cover || '', photo: input.photo || '',
+      features: Array.isArray(input.features) ? input.features : [],
+      content: input.contentText || ''
     }).select().single();
     if (error) fail(error);
     return mapListing(data);

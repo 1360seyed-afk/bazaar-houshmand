@@ -1,6 +1,7 @@
 import { api, mode, feeRate, feeBreakdown, computeMatches } from './api.js';
 import { mountHeroScene } from './scene.js';
 import { initWelcome } from './welcome.js';
+import { buildCover, buildContent, editMedia, inferCategory } from './content.js';
 
 const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'سایر'];
 const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر'];
@@ -210,13 +211,21 @@ function header(title, subtitle, button = '') {
 }
 
 function itemCard(item) {
+  const generated = buildContent(item);
+  const cover = item.photo || item.cover || buildCover(item, true);
+  const subtitle = item.contentText ? item.contentText.slice(0, 120) : generated.subtitle;
+  const features = (item.features?.length ? item.features : generated.features).slice(0, 2);
   return `<article class="listing-card">
     <div class="listing-main">
+      <div class="listing-cover">
+        <img src="${cover}" alt="${escapeHtml(item.title)}" loading="lazy">
+        ${item.sample ? '<span class="cover-badge sample">نمونه</span>' : ''}
+      </div>
       <div class="listing-info">
-        <div class="item-symbol">${escapeHtml(item.category.slice(0, 1))}</div>
         <div>
           <h3 class="listing-title">${escapeHtml(item.title)}</h3>
-          <p class="listing-description">${escapeHtml(item.description || '')}</p>
+          <p class="listing-description">${escapeHtml(subtitle)}</p>
+          <div class="feature-chips">${features.map((feature) => `<span class="feature-chip">${escapeHtml(feature)}</span>`).join('')}</div>
         </div>
       </div>
       <div class="listing-price"><strong>${faNumber(item.price)} تومان</strong><small>برای هر ${escapeHtml(item.unit)}</small></div>
@@ -514,9 +523,12 @@ function openEntryModal(type) {
         <div class="form-field"><label for="entryUnit">واحد</label><select class="form-control" id="entryUnit" name="unit">${UNITS.map((u) => `<option>${escapeHtml(u)}</option>`).join('')}</select></div>
         <div class="form-field full"><label for="entryPrice">${listing ? 'قیمت پیشنهادی به تومان (برای هر واحد)' : 'حداکثر بودجه به تومان (برای هر واحد)'}</label><input class="form-control" id="entryPrice" name="price" type="number" min="0" step="any" required placeholder="مثلاً ۱۰۰۰۰۰"></div>
         <div class="form-field full"><label for="entryDescription">توضیح</label><textarea class="form-control" id="entryDescription" name="description" maxlength="400" placeholder="شرایط تحویل، کیفیت، حداقل سفارش…"></textarea></div>
+        ${listing ? `<div class="form-field full"><label>عکس یا فیلم کالا (اختیاری)</label><label class="file-drop" for="entryMedia">انتخاب عکس یا فیلم از گالری</label><input class="file-input" id="entryMedia" name="media" type="file" accept="image/*,video/*" hidden><small class="field-hint">عکس تا ۱۰۰۰ پیکسل ویرایش می‌شود؛ از فیلم، پوستر ساخته می‌شود.</small></div>
+        <div class="form-field full"><label class="check-row"><input type="checkbox" id="entryAuto" name="auto" checked> محتوا، ویژگی‌ها و تصویر خودکار ساخته شود</label></div>
+        <div class="form-field full entry-preview" id="entryPreview" hidden></div>` : ''}
       </div>
       <p class="form-note">کارمزد معامله از هر طرف ۲٪ است و هنگام ثبت معامله نمایش داده می‌شود.</p>
-      <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button>${listing ? '<button class="btn btn-quiet" type="button" data-action="preview-content">پیش‌نمایش محتوا</button>' : ''}<button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
     </form>`);
 }
 
@@ -611,9 +623,31 @@ document.addEventListener('click', (event) => {
 
   if (name === 'voice') toggleVoice('assistant');
   if (name === 'voice-command') toggleVoice('command');
-  if (name === 'new-listing') openEntryModal('listing');
-  if (name === 'new-request') openEntryModal('request');
+  if (name === 'new-listing') openEntryModal('listing');  if (name === 'new-request') openEntryModal('request');
   if (name === 'close-modal') closeModal();
+
+  if (name === 'preview-content') {
+    const form = document.getElementById('entryForm');
+    const box = document.getElementById('entryPreview');
+    if (!form || !box) return;
+    const data = new FormData(form);
+    const item = {
+      title: String(data.get('title') || '').trim(),
+      category: String(data.get('category') || ''),
+      city: String(data.get('city') || '').trim(),
+      quantity: Number(data.get('quantity')),
+      unit: String(data.get('unit') || 'عدد'),
+      price: Number(data.get('price'))
+    };
+    if (!item.title) { showToast('اول نام کالا را بنویس.'); return; }
+    const content = buildContent(item);
+    box.hidden = false;
+    box.innerHTML = `<img src="${buildCover(item)}" alt="پیش‌نمایش تصویر کالا">
+      <strong>${escapeHtml(content.subtitle)}</strong>
+      <p class="listing-description">${escapeHtml(content.description)}</p>
+      <div class="feature-chips">${content.features.map((feature) => `<span class="feature-chip">${escapeHtml(feature)}</span>`).join('')}</div>`;
+    box.scrollIntoView({ block: 'center' });
+  }
 
   if (name === 'deal') {
     const listing = state.listings.find((l) => l.id === action.dataset.listing);
@@ -662,8 +696,25 @@ document.addEventListener('submit', async (event) => {
     if (!payload.title || !payload.city || payload.quantity <= 0 || price < 0) { showToast('همهٔ فیلدهای لازم را کامل کن.'); return; }
     state.busy = true;
     try {
-      if (type === 'listing') await api.addListing({ ...payload, price });
-      else await api.addRequest({ ...payload, budget: price });
+      if (type === 'listing') {
+        const autoContent = form.querySelector('#entryAuto')?.checked !== false;
+        const mediaFile = form.querySelector('#entryMedia')?.files?.[0] || null;
+        let photo = '';
+        if (mediaFile) photo = await editMedia(mediaFile);
+        const item = { ...payload, price };
+        const content = autoContent ? buildContent(item) : null;
+        await api.addListing({
+          ...item,
+          category: autoContent ? inferCategory(item) : item.category,
+          photo,
+          cover: buildCover(item),
+          features: content?.features || [],
+          contentText: content?.description || '',
+          sample: false
+        });
+      } else {
+        await api.addRequest({ ...payload, budget: price });
+      }
       closeModal();
       await refresh();
       setView(type === 'listing' ? 'market' : 'requests');
@@ -748,6 +799,21 @@ document.addEventListener('change', (event) => {
   if (event.target.id === 'sortListings') {
     state.sort = event.target.value;
     render();
+    return;
+  }
+  if (event.target.id === 'entryMedia') {
+    const file = event.target.files?.[0];
+    const box = document.getElementById('entryPreview');
+    if (!box) return;
+    if (!file) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = String(file.type).startsWith('video/')
+      ? `<strong>فیلم انتخاب شد: ${escapeHtml(file.name)}</strong><span>از ثانیهٔ اول پوستر گرفته می‌شود و مثل عکس ویرایش می‌شود.</span>`
+      : `<img src="${URL.createObjectURL(file)}" alt="پیش‌نمایش عکس کالا"><span>این عکس هنگام ثبت ویرایش و برش می‌شود.</span>`;
   }
 });
 

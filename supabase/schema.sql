@@ -25,6 +25,11 @@ create table if not exists public.listings (
   price numeric not null check (price >= 0),
   city text not null,
   description text default '',
+  cover text default '',
+  photo text default '',
+  features jsonb not null default '[]'::jsonb,
+  content text not null default '',
+  sample boolean not null default false,
   status text not null default 'active' check (status in ('active', 'paused', 'closed')),
   created_at timestamptz not null default now()
 );

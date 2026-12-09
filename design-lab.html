@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>آزمایشگاه طراحی سه‌بعدی · بازار هوشمند</title>
+  <style>
+    :root{--ink:#172824;--muted:#6e7d78;--line:#e5ebe8;--canvas:#f5f7f6;--green:#147d68;--green-dark:#0c5f50;--mint:#e8f5f0;--orange:#dc8c45}
+    *{box-sizing:border-box}
+    body{margin:0;padding:22px 16px 60px;background:var(--canvas);color:var(--ink);font-family:Tahoma,"Segoe UI",Arial,sans-serif;line-height:1.7}
+    h1{margin:0 0 4px;font-size:22px}
+    .lead{margin:0 0 22px;color:var(--muted);font-size:12px;max-width:640px}
+    .lab{display:grid;gap:20px;max-width:900px;margin:0 auto}
+    .idea{background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 12px 34px rgba(31,60,52,.07)}
+    .idea-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px}
+    .idea-head h2{margin:0;font-size:15px}
+    .badge{background:var(--mint);color:var(--green-dark);border-radius:99px;padding:3px 9px;font-size:10px;font-weight:700;white-space:nowrap}
+    .why{margin:0 0 12px;color:var(--muted);font-size:11px}
+    .stage{background:linear-gradient(140deg,#0f5c4d,#17836c 60%,#1c9a7e);border-radius:16px;padding:18px;min-height:220px;display:grid;place-items:center;overflow:hidden}
+    /* ۱ · تیلت سه‌بعدی کارت‌ها */
+    .tilt-wrap{perspective:700px;width:100%;max-width:270px}
+    .tilt-card{background:#fff;border-radius:16px;padding:13px;transform-style:preserve-3d;transition:transform .15s ease-out;box-shadow:0 18px 34px rgba(6,32,26,.28)}
+    .tilt-card h3{margin:0;font-size:12px;transform:translateZ(26px)}
+    .tilt-card p{margin:2px 0 9px;color:#6e7d78;font-size:10px;transform:translateZ(14px)}
+    .tilt-card .price{font-size:12px;font-weight:800;color:var(--green-dark);transform:translateZ(34px)}
+    .tilt-card .glare{position:absolute;inset:0;border-radius:16px;background:linear-gradient(120deg,rgba(255,255,255,.55),rgba(255,255,255,0) 45%);opacity:0;transition:opacity .2s;pointer-events:none}
+    .tilt-card{position:relative}
+    /* ۲ · شبکهٔ سه‌بعدی کالاها */
+    #nodesStage{position:relative;width:100%;height:230px}
+    #nodesStage canvas{display:block;width:100%;height:100%}
+    /* ۳ · گفت‌وگوی عمقی */
+    .depth-chat{display:flex;flex-direction:column;gap:9px;width:100%;max-width:290px;perspective:600px;transform-style:preserve-3d}
+    .depth-bubble{background:#fff;border-radius:14px;padding:9px 12px;font-size:10.5px;box-shadow:0 12px 20px rgba(4,26,21,.28);transform:rotateX(9deg) translateZ(10px);animation:depth-in .5s ease-out both}
+    .depth-bubble.user{background:#0c5f50;color:#eafff7;align-self:flex-end;transform:rotateX(9deg) translateZ(28px)}
+    .depth-bubble:nth-child(3){transform:rotateX(9deg) translateZ(16px)}
+    @keyframes depth-in{from{opacity:0;transform:rotateX(20deg) translateY(14px)}to{opacity:1}}
+    .notes{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+    .note-chip{background:#f2f7f5;border-radius:99px;padding:3px 9px;font-size:9.5px;color:#4f615b}
+    .note-chip.warn{background:#fff4e8;color:#8a4c12}
+    .footer-note{margin:26px auto 0;max-width:900px;color:var(--muted);font-size:10.5px}
+  </style>
+</head>
+<body>
+  <h1>آزمایشگاه طراحی سه‌بعدی</h1>
+  <p class="lead">سه گزینهٔ کوچک، هر سه با کد فعلی پروژه (بدون build). یکی را بگو تا در صفحه‌های بازار و دستیار پیاده کنم.</p>
+
+  <div class="lab">
+    <section class="idea">
+      <div class="idea-head"><h2>۱ · تیلت سه‌بعدی کارت‌ها</h2><span class="badge">سبک‌ترین</span></div>
+      <p class="why">کارت هر کالا با حرکت نشانگر یا انگشت کمی می‌چرخد و روی آن یک بازتاب نور حرکت می‌کند. مناسب صفحهٔ «بازار»؛ روی موبایل هم روان است.</p>
+      <div class="stage">
+        <div class="tilt-wrap">
+          <article class="tilt-card" id="tiltCard">
+            <div class="glare" id="glare"></div>
+            <h3>کارتن سه‌لایه سایز متوسط</h3>
+            <p>بسته‌بندی · باغ ملک · ۱۰۰ عدد</p>
+            <div class="price">۸٬۵۰۰ تومان برای هر عدد</div>
+          </article>
+        </div>
+      </div>
+      <div class="notes"><span class="note-chip">هزینه: چند خط CSS و JS</span><span class="note-chip">سرعت: عالی</span><span class="note-chip warn">خطر: تقریباً هیچ</span></div>
+    </section>
+
+    <section class="idea">
+      <div class="idea-head"><h2>۲ · شبکهٔ سه‌بعدی کالاها</h2><span class="badge">چشم‌نوازترین</span></div>
+      <p class="why">کالاها به‌جای فهرست، چند کارت معلق در فضا هستند که آرام می‌چرخند؛ با لمس، کارت رو به کاربر می‌آید و جزئیاتش باز می‌شود. مناسب صفحهٔ «بازار» و «تطبیق».</p>
+      <div class="stage"><div id="nodesStage"></div></div>
+      <div class="notes"><span class="note-chip">هزینه: یک کد three.js تازه + ۶۰ کیلوبایت</span><span class="note-chip warn">خطر: داده‌های زیاد کندش می‌کند؛ برای ۱۰ کارت اول بهتر است</span></div>
+    </section>
+
+    <section class="idea">
+      <div class="idea-head"><h2>۳ · گفت‌وگوی عمقی دستیار</h2><span class="badge">مناسب دستیار</span></div>
+      <p class="why">حباب‌های گفت‌وگو در یک فضای عمقی می‌نشینند، هر پیام از دور می‌آید و روی حباب‌های قبلی سایه می‌اندازد. مناسب صفحهٔ «دستیار انتخاب».</p>
+      <div class="stage">
+        <div class="depth-chat">
+          <div class="depth-bubble user">کارتن</div>
+          <div class="depth-bubble">این گزینه‌ها بیشترین ارتباط را با پرسشت دارند: کارتن تست دوم — ۱۰۰ عدد، ۸٬۵۰۰ تومان.</div>
+          <div class="depth-bubble">موجودی و شرایط را مستقیم با فروشنده بررسی کن.</div>
+        </div>
+      </div>
+      <div class="notes"><span class="note-chip">هزینه: فقط CSS</span><span class="note-chip">سرعت: عالی</span><span class="note-chip warn">خطر: روی مرورگر قدیمی بدون پرسپکتیو</span></div>
+    </section>
+  </div>
+
+  <p class="footer-note">این صفحه فقط برای انتخاب طراحی است و بخشی از اپ نیست. بعد از انتخاب تو، اثر انتخاب‌شده را در صفحه‌های واقعی پیاده می‌کنم و این صفحه را پاک می‌کنم.</p>
+
+  <script type="module">
+    /* ۱ · تیلت */
+    const card = document.getElementById('tiltCard');
+    const glare = document.getElementById('glare');
+    const tilt = (event) => {
+      const rect = card.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width - 0.5;
+      const y = (event.clientY - rect.top) / rect.height - 0.5;
+      card.style.transform = `rotateY(${x * 16}deg) rotateX(${-y * 16}deg) translateZ(6px)`;
+      glare.style.opacity = String(Math.min(0.5, Math.abs(x) + Math.abs(y)));
+      glare.style.transform = `translateX(${x * 40}px)`;
+    };
+    card.addEventListener('pointermove', tilt);
+    card.addEventListener('pointerleave', () => {
+      card.style.transform = '';
+      glare.style.opacity = '0';
+    });
+
+    /* ۲ · شبکهٔ کالاها */
+    import('./vendor/three.module.min.js').then((THREE) => {
+      const host = document.getElementById('nodesStage');
+      const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(host.clientWidth, host.clientHeight);
+      host.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, host.clientWidth / host.clientHeight, 0.1, 40);
+      camera.position.set(0, 0.6, 6);
+      scene.add(new THREE.HemisphereLight(0xd8fff1, 0x072720, 1.5));
+      const light = new THREE.DirectionalLight(0xffffff, 2);
+      light.position.set(2, 4, 3);
+      scene.add(light);
+
+      const group = new THREE.Group();
+      scene.add(group);
+      const colors = [0xffffff, 0xe9f6f1, 0x147d68, 0xffffff, 0x1c9a7e, 0xe9f6f1];
+      colors.forEach((color, index) => {
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 0.72, 0.05),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
+        );
+        const angle = (index / colors.length) * Math.PI * 2;
+        panel.position.set(Math.cos(angle) * 1.9, Math.sin(angle) * 1.15, Math.sin(angle) * 0.6);
+        panel.rotation.y = -angle;
+        group.add(panel);
+      });
+
+      const clock = new THREE.Clock();
+      (function loop() {
+        group.rotation.y = clock.getElapsedTime() * 0.25;
+        renderer.render(scene, camera);
+        requestAnimationFrame(loop);
+      })();
+    });
+  </script>
+</body>
+</html>
