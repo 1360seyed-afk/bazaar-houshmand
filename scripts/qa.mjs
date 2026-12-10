@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const root = process.cwd();
 const failures = [];
-const javascripts = ['js/app.js', 'js/welcome.js', 'js/scene.js', 'js/api.js', 'js/content.js'];
+const javascripts = ['js/app.js', 'js/welcome.js', 'js/scene.js', 'js/api.js', 'js/content.js', 'js/config.js', 'js/nodes.js', 'js/showcase.js'];
 
 function ok(message) {
   console.log(`PASS — ${message}`);
