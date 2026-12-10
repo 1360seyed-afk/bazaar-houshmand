@@ -129,6 +129,8 @@ export async function mountShowcase(listings, onPick) {
     renderer,
     frame: 0,
     timer: setInterval(() => {
+      if (!active) return;
+      if (document.getElementById('modalBackdrop')?.hidden === false) return;
       index = (index + 1) % items.length;
       paint();
     }, 4500),
