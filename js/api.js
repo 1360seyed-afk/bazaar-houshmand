@@ -53,6 +53,20 @@ export function computeMatches(listings, requests) {
   return out.sort((a, b) => b.score - a.score).slice(0, 24);
 }
 
+/* میانگین قیمت بازار برای مقایسه: هم‌دسته و هم‌شهر، بدون خود کالا */
+export function marketStats(listings, { category, city, excludeId }) {
+  const peers = listings.filter((x) => x.category === category && x.city === city && x.id !== excludeId && Number(x.price) > 0);
+  if (!peers.length) return null;
+  return { count: peers.length, avg: Math.round(peers.reduce((n, x) => n + Number(x.price), 0) / peers.length) };
+}
+
+/* جمع رزروهای فعال پیش‌فروش گروهی یک کالا */
+export function pledgedSum(pledges, listingId) {
+  return (pledges || [])
+    .filter((p) => p.listingId === listingId && p.status === 'pledged')
+    .reduce((n, p) => n + Number(p.quantity || 0), 0);
+}
+
 /* ---------- حالت نمایشی ---------- */
 
 const demoSeed = {
@@ -71,7 +85,9 @@ const demoSeed = {
     { id: 'n1', text: 'نمونهٔ نمایشی: یک تطبیق برای درخواست خرید کارتن پیدا شد.', read: false, createdAt: new Date().toISOString() },
     { id: 'n2', text: 'نمونهٔ نمایشی: درخواست خرید خرمای عمده ثبت شده است.', read: true, createdAt: new Date().toISOString() }
   ],
-  deals: []
+  deals: [],
+  reviews: [],
+  pledges: []
 };
 
 function readDemo() {
@@ -92,9 +108,32 @@ function writeDemo(db) {
 function demoUser() {
   try { return JSON.parse(localStorage.getItem(DEMO_USER_KEY) || 'null'); } catch { return null; }
 }
+const DEMO_PROFILES_KEY = 'bazaar-houshmand-demo-profiles';
+const DEMO_CONTACTS_KEY = 'bazaar-houshmand-demo-contacts';
+function readDemoMap(key) {
+  try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; }
+}
+function writeDemoMap(key, map) {
+  try { localStorage.setItem(key, JSON.stringify(map)); } catch { /* حافظه در دسترس نیست */ }
+}
 function slug(text) { return String(text || '').slice(0, 12); }
 function demoUserId(email) { return `demo-${encodeURIComponent(String(email || '').trim().toLowerCase())}`; }
 const uid = (prefix) => `${prefix}${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
+/* پروفایل نمایشی: نام و عکس فروشنده برای هر شناسه، از کالاهای ثبت‌شده و حساب جاری */
+function buildDemoProfiles(db) {
+  const map = {};
+  for (const listing of db.listings || []) {
+    if (!listing.ownerId) continue;
+    map[listing.ownerId] = { id: listing.ownerId, name: listing.ownerName, sellerPhoto: '' };
+  }
+  const saved = readDemoMap(DEMO_PROFILES_KEY);
+  for (const [id, profile] of Object.entries(saved)) {
+    map[id] = { ...(map[id] || { id, name: '' }), ...profile };
+  }
+  const user = demoUser();
+  if (user) map[user.id] = { ...(map[user.id] || { id: user.id, name: user.name }), name: map[user.id]?.name || user.name };
+  return map;
+}
 function demoNotice(db, userId, text) {
   db.notifications.unshift({ id: uid('n'), userId, text, read: false, createdAt: new Date().toISOString() });
 }
@@ -138,8 +177,90 @@ const demoApi = {
       listings: db.listings,
       requests: db.requests,
       notifications: db.notifications.filter((n) => !n.userId || n.userId === userId),
-      deals: db.deals.filter((deal) => (deal.sellerId === userId || deal.buyerId === userId) && deal.offers.length)
+      deals: db.deals.filter((deal) => (deal.sellerId === userId || deal.buyerId === userId) && deal.offers.length),
+      reviews: db.reviews || [],
+      pledges: db.pledges || [],
+      profiles: buildDemoProfiles(db)
     };
+  },
+  async updateProfile({ sellerPhoto }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای ویرایش پروفایل اول وارد حساب شو.');
+    const map = readDemoMap(DEMO_PROFILES_KEY);
+    map[user.id] = { ...map[user.id], sellerPhoto: String(sellerPhoto || '') };
+    writeDemoMap(DEMO_PROFILES_KEY, map);
+    return map[user.id];
+  },
+  async updateContact({ phone }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای ثبت شمارهٔ تماس اول وارد حساب شو.');
+    const map = readDemoMap(DEMO_CONTACTS_KEY);
+    map[user.id] = String(phone || '').trim();
+    writeDemoMap(DEMO_CONTACTS_KEY, map);
+    return map[user.id];
+  },
+  async getContact(userId) {
+    if (!userId) return null;
+    const map = readDemoMap(DEMO_CONTACTS_KEY);
+    return map[userId] ? { userId, phone: map[userId] } : null;
+  },
+  async submitReview({ dealId, rating, comment }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای ثبت امتیاز اول وارد حساب شو.');
+    const value = Number(rating);
+    if (!Number.isInteger(value) || value < 1 || value > 5) throw new Error('امتیاز باید بین ۱ تا ۵ باشد.');
+    const db = readDemo();
+    const deal = db.deals.find((item) => item.id === dealId);
+    if (!deal || deal.status !== 'accepted') throw new Error('فقط معاملهٔ پذیرفته‌شده قابل امتیازدهی است.');
+    if (deal.buyerId !== user.id) throw new Error('فقط خریدار معامله می‌تواند به فروشنده امتیاز بدهد.');
+    if ((db.reviews || []).some((review) => review.dealId === dealId && review.buyerId === user.id)) throw new Error('برای این معامله قبلاً امتیاز ثبت کرده‌ای.');
+    const row = {
+      id: uid('rv'), dealId, sellerId: deal.sellerId, buyerId: user.id,
+      rating: value, comment: String(comment || '').trim().slice(0, 400), createdAt: new Date().toISOString()
+    };
+    db.reviews = [row, ...(db.reviews || [])];
+    demoNotice(db, deal.sellerId, `خریدار یک معامله به تو امتیاز ${value} از ۵ داد.`);
+    writeDemo(db);
+    window.dispatchEvent(new Event('bazaar-data'));
+    return row;
+  },
+  async pledgeOrder({ listingId, quantity, message }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای رزرو مقدار اول وارد حساب شو.');
+    const value = Number(quantity);
+    if (!Number.isFinite(value) || value <= 0) throw new Error('مقدار رزرو درست نیست.');
+    const db = readDemo();
+    const listing = db.listings.find((item) => item.id === listingId);
+    if (!listing || listing.saleKind !== 'preharvest') throw new Error('پیش‌فروش گروهی فقط برای پیش‌فروش برداشت فعال است.');
+    if (listing.ownerId === user.id) throw new Error('نمی‌توانی روی کالای خودت رزرو کنی.');
+    const existing = (db.pledges || []).find((p) => p.listingId === listingId && p.buyerId === user.id && p.status === 'pledged');
+    if (existing) {
+      existing.quantity = value;
+      existing.message = String(message || '').trim().slice(0, 300);
+      writeDemo(db);
+      window.dispatchEvent(new Event('bazaar-data'));
+      return existing;
+    }
+    const row = {
+      id: uid('gp'), listingId, buyerId: user.id, buyerName: user.name || 'کاربر بازار',
+      quantity: value, message: String(message || '').trim().slice(0, 300), status: 'pledged', createdAt: new Date().toISOString()
+    };
+    db.pledges = [row, ...(db.pledges || [])];
+    demoNotice(db, listing.ownerId, `پیش‌فروش گروهی «${listing.title}»: خریدار تازه‌ای ${value} ${listing.unit} رزرو کرد.`);
+    writeDemo(db);
+    window.dispatchEvent(new Event('bazaar-data'));
+    return row;
+  },
+  async withdrawPledge({ listingId }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای لغو رزرو اول وارد حساب شو.');
+    const db = readDemo();
+    const pledge = (db.pledges || []).find((p) => p.listingId === listingId && p.buyerId === user.id && p.status === 'pledged');
+    if (!pledge) throw new Error('رزرو فعالی برای لغو نیست.');
+    pledge.status = 'withdrawn';
+    writeDemo(db);
+    window.dispatchEvent(new Event('bazaar-data'));
+    return pledge;
   },
   async addListing(input) {
     const db = readDemo();
@@ -151,6 +272,7 @@ const demoApi = {
       minOrder: input.minOrder ? Number(input.minOrder) : null,
       availableFrom: input.availableFrom || null, expiresAt: input.expiresAt || null,
       delivery: input.delivery || 'both',
+      deliveryRangeKm: input.deliveryRangeKm ? Number(input.deliveryRangeKm) : null,
       features: Array.isArray(input.features) ? input.features : [],
       contentText: input.contentText || '', sample: Boolean(input.sample),
       ownerName: demoUser()?.name || 'کاربر نمایشی', createdAt: new Date().toISOString()
@@ -279,6 +401,7 @@ const mapListing = (row) => ({
   minOrder: row.min_order == null ? null : Number(row.min_order),
   availableFrom: row.available_from || null, expiresAt: row.expires_at || null,
   delivery: row.delivery || 'both',
+  deliveryRangeKm: row.delivery_range_km == null ? null : Number(row.delivery_range_km),
   features: Array.isArray(row.features) ? row.features : [],
   contentText: row.content || '', sample: row.sample === true
 });
@@ -300,6 +423,15 @@ const mapDeal = (row) => ({
   status: row.status, createdAt: row.created_at,
   offers: (row.deal_offers || []).map(mapOffer).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
 });
+const mapReview = (row) => ({
+  id: row.id, dealId: row.deal_id, sellerId: row.seller_id, buyerId: row.buyer_id,
+  rating: Number(row.rating), comment: row.comment || '', createdAt: row.created_at
+});
+const mapPledge = (row) => ({
+  id: row.id, listingId: row.listing_id, buyerId: row.buyer_id, buyerName: row.buyer_name || 'کاربر بازار',
+  quantity: Number(row.quantity), message: row.message || '', status: row.status, createdAt: row.created_at
+});
+const mapProfile = (row) => ({ id: row.id, name: row.display_name || '', sellerPhoto: row.seller_photo || '' });
 
 const SERVER_ERRORS = [
   [/invalid login credentials/i, 'ایمیل یا رمز عبور درست نیست.'],
@@ -363,7 +495,7 @@ const supabaseApi = {
   async fetchData() {
     const sb = await client();
     const user = await this.getUser();
-    const [listings, requests, notifications, deals] = await Promise.all([
+    const [listings, requests, notifications, deals, reviews, pledges, profiles, contact] = await Promise.all([
       sb.from('listings').select('*').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
       sb.from('requests').select('*').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
       user
@@ -371,18 +503,92 @@ const supabaseApi = {
         : Promise.resolve({ data: [], error: null }),
       user
         ? sb.from('deals').select('*, deal_offers(*)').order('created_at', { ascending: false }).limit(100)
-        : Promise.resolve({ data: [], error: null })
+        : Promise.resolve({ data: [], error: null }),
+      sb.from('seller_reviews').select('*').order('created_at', { ascending: false }).limit(300),
+      sb.from('group_pledges').select('*').order('created_at', { ascending: false }).limit(300),
+      sb.from('profiles').select('id, display_name, seller_photo').order('created_at', { ascending: false }).limit(500),
+      user
+        ? sb.from('delivery_contacts').select('*').eq('user_id', user.id).maybeSingle()
+        : Promise.resolve({ data: null, error: null })
     ]);
     if (listings.error) fail(listings.error);
     if (requests.error) fail(requests.error);
     if (notifications.error) fail(notifications.error);
     if (deals.error) fail(deals.error);
+    // امتیاز، رزرو و پروفایل اختیاری‌اند؛ اگر جدولشان هنوز ساخته نشده باشد صفحه بدون آن‌ها بالا می‌آید.
+    const optional = [reviews, pledges, profiles];
+    for (const result of optional) if (result.error) console.warn('بخش اختیاری بارگذاری نشد:', result.error.message);
     return {
       listings: (listings.data || []).map(mapListing),
       requests: (requests.data || []).map(mapRequest),
       notifications: (notifications.data || []).map(mapNotification),
-      deals: (deals.data || []).map(mapDeal).filter((deal) => deal.offers.length)
+      deals: (deals.data || []).map(mapDeal).filter((deal) => deal.offers.length),
+      reviews: reviews.error ? [] : (reviews.data || []).map(mapReview),
+      pledges: pledges.error ? [] : (pledges.data || []).map(mapPledge),
+      profiles: profiles.error ? {} : Object.fromEntries((profiles.data || []).map((row) => [row.id, mapProfile(row)])),
+      contact: contact.error ? null : (contact.data ? { userId: contact.data.user_id, phone: contact.data.phone } : null)
     };
+  },
+  async updateProfile({ sellerPhoto }) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای ویرایش پروفایل اول وارد حساب شو.');
+    const { error } = await sb.from('profiles').update({ seller_photo: String(sellerPhoto || '') }).eq('id', user.id);
+    if (error) fail(error);
+    return { id: user.id, sellerPhoto: String(sellerPhoto || '') };
+  },
+  async updateContact({ phone }) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای ثبت شمارهٔ تماس اول وارد حساب شو.');
+    const value = String(phone || '').trim();
+    const { error } = await sb.from('delivery_contacts').upsert({ user_id: user.id, phone: value, updated_at: new Date().toISOString() });
+    if (error) fail(error);
+    return { userId: user.id, phone: value };
+  },
+  async getContact(userId) {
+    const sb = await client();
+    if (!userId) return null;
+    const { data, error } = await sb.from('delivery_contacts').select('*').eq('user_id', userId).maybeSingle();
+    if (error || !data) return null;
+    return { userId: data.user_id, phone: data.phone };
+  },
+  async submitReview({ dealId, rating, comment, sellerId }) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای ثبت امتیاز اول وارد حساب شو.');
+    const value = Number(rating);
+    if (!Number.isInteger(value) || value < 1 || value > 5) throw new Error('امتیاز باید بین ۱ تا ۵ باشد.');
+    if (!sellerId) throw new Error('فروشندهٔ معامله مشخص نیست.');
+    const { data, error } = await sb.from('seller_reviews').insert({
+      deal_id: dealId, seller_id: sellerId, buyer_id: user.id,
+      rating: value, comment: String(comment || '').trim().slice(0, 400)
+    }).select().single();
+    if (error) fail(error);
+    return mapReview(data);
+  },
+  async pledgeOrder({ listingId, quantity, message }) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای رزرو مقدار اول وارد حساب شو.');
+    const value = Number(quantity);
+    if (!Number.isFinite(value) || value <= 0) throw new Error('مقدار رزرو درست نیست.');
+    const { data, error } = await sb.from('group_pledges').insert({
+      listing_id: listingId, buyer_id: user.id, buyer_name: user.name || '',
+      quantity: value, message: String(message || '').trim().slice(0, 300)
+    }).select().single();
+    if (error) fail(error);
+    return mapPledge(data);
+  },
+  async withdrawPledge({ listingId }) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای لغو رزرو اول وارد حساب شو.');
+    const { error } = await sb.from('group_pledges')
+      .update({ status: 'withdrawn' })
+      .eq('listing_id', listingId).eq('buyer_id', user.id).eq('status', 'pledged');
+    if (error) fail(error);
+    return { listingId, status: 'withdrawn' };
   },
   async addListing(input) {
     const sb = await client();
@@ -470,6 +676,8 @@ const supabaseApi = {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'deals' }, cb)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'deal_offers' }, cb)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, cb)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'seller_reviews' }, cb)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'group_pledges' }, cb)
         .subscribe();
     }).catch(() => {});
     return () => { if (channel) channel.unsubscribe(); };

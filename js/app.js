@@ -1,4 +1,4 @@
-import { api, mode, feeRate, feeBreakdown, computeMatches } from './api.js';
+import { api, mode, feeRate, feeBreakdown, computeMatches, marketStats, pledgedSum } from './api.js';
 import { mountHeroScene, unmountHeroScene } from './scene.js';
 import { initWelcome } from './welcome.js';
 import { buildCover, buildContent, editMedia, inferCategory } from './content.js';
@@ -29,6 +29,11 @@ const state = {
   requests: [],
   notifications: [],
   deals: [],
+  reviews: [],
+  pledges: [],
+  profiles: {},
+  contactCache: new Map(),
+  myContact: null,
   chat: [],
   marketSearch: '',
   category: 'همه',
@@ -54,6 +59,68 @@ function formatTime(iso) {
 
 function toFaDigits(text) {
   return String(text).replace(/\d[\d,]*\d|\d/g, (m) => faNumber(m.replace(/,/g, '')));
+}
+
+/* --- اعتماد و شفافیت: امتیاز فروشنده، میانگین قیمت بازار و پیش‌فروش گروهی --- */
+function sellerStats(sellerId) {
+  const reviews = state.reviews.filter((r) => r.sellerId === sellerId);
+  const avg = reviews.length ? reviews.reduce((n, r) => n + Number(r.rating), 0) / reviews.length : null;
+  const sales = state.deals.filter((d) => d.sellerId === sellerId && d.status === 'accepted').length;
+  return { reviews: reviews.length, avg, sales };
+}
+function starsHtml(avg) {
+  if (avg == null) return '';
+  const full = Math.round(avg);
+  return `<span class="stars" aria-hidden="true">${'★'.repeat(full)}${'☆'.repeat(5 - full)}</span>`;
+}
+function sellerTrustChip(item) {
+  const stats = sellerStats(item.ownerId);
+  const photo = state.profiles[item.ownerId]?.sellerPhoto;
+  const parts = [];
+  if (photo) parts.push(`<img class="seller-photo" src="${escapeHtml(photo)}" alt="عکس فروشنده ${escapeHtml(item.ownerName)}">`);
+  if (stats.reviews) parts.push(`<span class="tag tag-trust">${starsHtml(stats.avg)} ${faNumber(Math.round(stats.avg * 10) / 10)} از ۵ · ${faNumber(stats.reviews)} نظر</span>`);
+  if (stats.sales) parts.push(`<span class="tag tag-trust">${faNumber(stats.sales)} فروش ثبت‌شده</span>`);
+  return parts.length ? `<div class="trust-row">${parts.join('')}</div>` : '';
+}
+function marketAverageChip(item) {
+  const stats = marketStats(state.listings, { category: item.category, city: item.city, excludeId: item.id });
+  if (!stats) return '';
+  const diff = Number(item.price) - stats.avg;
+  const direction = diff < 0 ? `${faNumber(Math.abs(Math.round(diff / stats.avg * 100)))}٪ کمتر از میانگین` : diff > 0 ? `${faNumber(Math.round(diff / stats.avg * 100))}٪ بیشتر از میانگین` : 'در حد میانگین';
+  return `<span class="tag tag-market">میانگین ${faNumber(stats.count)} عرضهٔ مشابه در ${escapeHtml(item.city)}: ${faNumber(stats.avg)} تومان (${direction})</span>`;
+}
+function deliveryRangeTag(item) {
+  if (!item.deliveryRangeKm) return '';
+  return `<span class="tag tag-offer">ارسال تا ${faNumber(item.deliveryRangeKm)} کیلومتر</span>`;
+}
+function groupPledgeBlock(item) {
+  if (item.saleKind !== 'preharvest') return '';
+  const reserved = pledgedSum(state.pledges, item.id);
+  const target = Number(item.quantity) || 0;
+  const percent = target > 0 ? Math.min(100, Math.round(reserved / target * 100)) : 0;
+  const mine = state.user && state.pledges.some((p) => p.listingId === item.id && p.buyerId === state.user.id && p.status === 'pledged');
+  const isOwner = item.ownerId === state.user?.id;
+  return `<div class="pledge-block">
+    <div class="pledge-bar"><span style="width:${percent}%"></span></div>
+    <div class="pledge-meta">رزرو خریداران: <strong>${faNumber(reserved)}</strong> از <strong>${faNumber(target)}</strong> ${escapeHtml(item.unit)} (${faNumber(percent)}٪ از هدف)</div>
+    ${isOwner
+      ? `<button class="btn btn-quiet btn-small" data-action="view-pledges" data-listing="${escapeHtml(item.id)}">خریداران پیش‌فروش</button>`
+      : remaining <= 0 && !mine
+        ? '<span class="pledge-done">هدف رزرو پر شد؛ فروشنده با خریداران چانه‌زنی را شروع می‌کند.</span>'
+        : `<button class="btn btn-quiet btn-small" data-action="pledge" data-listing="${escapeHtml(item.id)}">${mine ? 'تغییر رزرو من' : 'پیوستن به پیش‌فروش گروهی'}</button>${mine ? '<button class="btn btn-light btn-small" data-action="withdraw-pledge" data-listing="' + escapeHtml(item.id) + '">لغو رزرو من</button>' : ''}`}
+  </div>`;
+}
+function listingShareUrl() {
+  return `${location.origin}${location.pathname}#market`;
+}
+function shareRow(item) {
+  const text = `${item.title} — ${faNumber(item.price)} تومان برای هر ${item.unit} · ${item.city} · بازار هوشمند`;
+  const url = listingShareUrl();
+  return `<div class="share-row" role="group" aria-label="اشتراک‌گذاری کالا">
+    <button class="share-btn wa" type="button" data-action="share-listing" data-kind="whatsapp" data-item="${escapeHtml(item.id)}" aria-label="اشتراک در واتس‌اپ">واتس‌اپ</button>
+    <button class="share-btn tg" type="button" data-action="share-listing" data-kind="telegram" data-item="${escapeHtml(item.id)}" aria-label="اشتراک در تلگرام">تلگرام</button>
+    <button class="share-btn" type="button" data-action="share-listing" data-kind="copy" data-item="${escapeHtml(item.id)}" aria-label="کپی لینک">کپی لینک</button>
+  </div>`;
 }
 
 /* --- MVP نجات محصول و حذف واسطه: مهلت، پیش‌فروش و خرید مستقیم --- */
@@ -109,8 +176,8 @@ function platformReport() {
   const who = state.user?.name ? `${state.user.name} عزیز، ` : '';
   return `${who}بازار هوشمند این بخش‌ها را دارد: خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. `
     + `همین حالا ${faNumber(listings)} کالا و ${faNumber(requests)} درخواست خرید روی سرور است، ${faNumber(matches)} تطبیق پیشنهادی ساخته شده و ${faNumber(samples)} کالا هم نمونهٔ نمایشی است. `
-    + 'نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست خرید، تطبیق بر اساس دسته‌بندی، شهر، مقدار و بودجه، اعلان فوری، ورود با ایمیل و رمز، کارمزد دو درصد از هر طرف، فروش فوری محصول مازاد با مهلت فروش، پیش‌فروش برداشت آینده، خرید مستقیم از تولیدکننده بدون واسطه، خدمات محلی، چانه‌زنی چندمرحله‌ای و ثبت تخفیف در قیمت توافقی. '
-    + 'هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل، و اتصال به اینستاگرام و واتس‌اپ و تلگرام و لینکدین و یوتیوب.';
+    + 'نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست خرید، تطبیق بر اساس دسته‌بندی، شهر، مقدار و بودجه، اعلان فوری، ورود با ایمیل و رمز، کارمزد دو درصد از هر طرف، فروش فوری محصول مازاد با مهلت فروش، پیش‌فروش برداشت آینده و پیش‌فروش گروهی با رزرو خریداران، خرید مستقیم از تولیدکننده بدون واسطه، خدمات محلی، چانه‌زنی چندمرحله‌ای و ثبت تخفیف در قیمت توافقی، امتیاز و نظر خریداران برای فروشنده، هماهنگی ارسال پس از توافق، اشتراک‌گذاری کالا در واتس‌اپ و تلگرام، میانگین قیمت بازار، ثبت کالا با صدا و نصب برنامه روی گوشی. '
+    + 'هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن بومی، و اتصال به اینستاگرام و لینکدین و یوتیوب.';
 }
 
 function speakPlatformReport() {
@@ -335,6 +402,7 @@ function itemCard(item) {
           <h3 class="listing-title">${escapeHtml(item.title)}</h3>
           <p class="listing-description">${escapeHtml(subtitle)}</p>
           ${itemBadges(item)}
+          ${sellerTrustChip(item)}
           <div class="feature-chips">${features.map((feature) => `<span class="feature-chip">${escapeHtml(feature)}</span>`).join('')}</div>
         </div>
       </div>
@@ -347,9 +415,13 @@ function itemCard(item) {
         <span class="tag">${escapeHtml(item.category)}</span>
         <span class="tag">${escapeHtml(item.ownerName)}</span>
         ${offerMeta(item).map((part) => `<span class="tag tag-offer">${part}</span>`).join('')}
+        ${deliveryRangeTag(item)}
       </div>
       <button class="btn btn-light btn-small" data-action="deal" data-listing="${escapeHtml(item.id)}">پیشنهاد قیمت</button>
     </div>
+    ${marketAverageChip(item)}
+    ${groupPledgeBlock(item)}
+    ${shareRow(item)}
   </article>`;
 }
 
@@ -388,6 +460,29 @@ function matchCard(m) {
   </article>`;
 }
 
+/* هماهنگی ارسال پس از پذیرش: شمارهٔ طرف مقابل فقط اینجا و فقط برای طرفین باز می‌شود */
+function dealCoordinationHtml(deal) {
+  if (deal.status !== 'accepted') return '';
+  const isSeller = deal.sellerId === state.user?.id;
+  const isBuyer = deal.buyerId === state.user?.id;
+  if (!isSeller && !isBuyer) return '';
+  const otherId = isSeller ? deal.buyerId : deal.sellerId;
+  const role = isSeller ? 'خریدار' : 'فروشنده';
+  const cached = state.contactCache.get(otherId);
+  const phoneBlock = cached
+    ? `<div class="ship-contact"><span class="ltr-num">${escapeHtml(cached.phone || 'شماره ثبت نشده')}</span>
+        ${cached.phone ? `<a class="btn btn-primary btn-small" href="https://wa.me/${cached.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`هماهنگی ارسال سفارش در بازار هوشمند`)}" target="_blank" rel="noopener">پیام در واتس‌اپ</a><button class="btn btn-light btn-small" type="button" data-action="copy-contact" data-phone="${escapeHtml(cached.phone)}">کپی شماره</button>` : '<button class="btn btn-light btn-small" type="button" data-action="share-contact" aria-label="ثبت شماره">ثبت شمارهٔ من در حساب</button>'}</div>`
+    : `<button class="btn btn-primary btn-small" data-action="get-contact" data-user="${escapeHtml(otherId)}">شمارهٔ تماس ${role} برای هماهنگی ارسال</button>`;
+  return `<div class="deal-ship"><strong>هماهنگی ارسال و تحویل</strong><span>مقدار، هزینهٔ حمل، زمان و محل تحویل را مستقیم با ${role} جمع می‌کنید.</span>${phoneBlock}</div>`;
+}
+
+function dealReviewPrompt(deal) {
+  if (deal.status !== 'accepted' || deal.buyerId !== state.user?.id) return '';
+  const already = state.reviews.some((r) => r.dealId === deal.id && r.buyerId === state.user.id);
+  if (already) return '<p class="deal-note">امتیاز تو برای فروشندهٔ این معامله ثبت شده است؛ سپاس.</p>';
+  return `<button class="btn btn-quiet btn-small review-button" data-action="review-deal" data-deal="${escapeHtml(deal.id)}">ثبت امتیاز و نظر دربارهٔ فروشنده</button>`;
+}
+
 function renderDealCard(deal) {
   const listing = state.listings.find((item) => item.id === deal.listingId);
   const req = state.requests.find((item) => item.id === deal.requestId);
@@ -404,6 +499,8 @@ function renderDealCard(deal) {
     ${latest && latestFees ? `<div class="deal-current"><strong>قیمت فعلی: ${faNumber(latest.unitPrice)} تومان / ${escapeHtml(unit)}</strong><span>${faNumber(latest.quantity)} ${escapeHtml(unit)} · جمع کالا ${faNumber(latestFees.amount)} تومان</span>${discount ? `<span class="deal-discount">${faNumber(discount)}٪ تخفیف نسبت به قیمت آگهی</span>` : ''}<small>پرداختی خریدار با کارمزد: ${faNumber(latestFees.buyerTotal)} تومان · دریافتی فروشنده: ${faNumber(latestFees.sellerPayout)} تومان</small></div>` : ''}
     <div class="deal-history">${offers.map((offer) => `<div class="deal-offer"><div><strong>${offer.offeredBy === state.user?.id ? 'پیشنهاد شما' : 'پیشنهاد طرف مقابل'}</strong><span>${faNumber(offer.unitPrice)} تومان / ${escapeHtml(unit)} · ${faNumber(offer.quantity)} ${escapeHtml(unit)}</span>${offer.message ? `<small>${escapeHtml(offer.message)}</small>` : ''}</div><span class="offer-state ${offer.status}">${offer.status === 'pending' ? 'منتظر پاسخ' : offer.status === 'accepted' ? 'پذیرفته شد' : offer.status === 'rejected' ? 'رد شد' : 'پاسخ داده شد'}</span></div>`).join('')}</div>
     ${isRecipient ? `<div class="deal-actions"><button class="btn btn-primary btn-small" data-action="accept-deal" data-deal="${escapeHtml(deal.id)}">پذیرش قیمت نهایی</button><button class="btn btn-light btn-small" data-action="counter-deal" data-deal="${escapeHtml(deal.id)}">پیشنهاد قیمت متقابل</button><button class="btn btn-quiet btn-small" data-action="reject-deal" data-deal="${escapeHtml(deal.id)}">رد پیشنهاد</button></div>` : ''}
+    ${dealCoordinationHtml(deal)}
+    ${dealReviewPrompt(deal)}
     ${deal.status === 'proposed' ? '<p class="deal-note">با پذیرش، قیمت توافقی و کارمزد نهایی ثبت می‌شود؛ پرداخت آنلاین در این نسخه فعال نیست.</p>' : ''}
   </article>`;
 }
@@ -589,13 +686,34 @@ function renderNotifications() {
 
 function renderAccount() {
   if (state.user) {
-    return `${header('حساب من', 'اطلاعات حساب و وضعیت اتصال این نسخه.')}
+    const stats = sellerStats(state.user.id);
+    const profile = state.profiles[state.user.id] || {};
+    const myReviews = state.reviews.filter((r) => r.sellerId === state.user.id).slice(0, 5);
+    return `${header('حساب من', 'اطلاعات حساب، اعتماد فروشندگی و شمارهٔ هماهنگی ارسال.')}
     <section class="panel">
       <div class="panel-head"><h2>${escapeHtml(state.user.name || 'کاربر بازار')}</h2><span class="tag">${mode === 'supabase' ? 'حساب واقعی' : 'حساب نمایشی'}</span></div>
       <div class="meta-line">ایمیل: ${escapeHtml(state.user.email || '—')}</div>
+      <div class="trust-row account-stats">
+        <span class="tag tag-trust">${starsHtml(stats.avg)} ${stats.avg ? `${faNumber(Math.round(stats.avg * 10) / 10)} از ۵` : 'هنوز امتیازی نداری'} · ${faNumber(stats.reviews)} نظر</span>
+        <span class="tag tag-trust">${faNumber(stats.sales)} فروش ثبت‌شده</span>
+      </div>
       <div class="form-actions"><button class="btn btn-light" data-action="signout">خروج از حساب</button></div>
       <p class="form-note">${mode === 'supabase' ? 'این حساب روی سرور بازار ساخته شده و بین دستگاه‌ها مشترک است.' : 'این یک ورود نمایشی است و روی سرور ذخیره نمی‌شود.'}</p>
-    </section>`;
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>پروفایل فروشنده</h2></div>
+      <form id="profileForm">
+        <div class="form-grid">
+          <div class="form-field full"><label>عکس خودت یا محل کار (برای اعتماد خریدار)</label><label class="file-drop" for="profilePhotoInput">انتخاب عکس از گالری</label><input class="file-input" id="profilePhotoInput" type="file" accept="image/*" hidden>${profile.sellerPhoto ? `<img class="profile-photo" src="${escapeHtml(profile.sellerPhoto)}" alt="عکس پروفایل فروشنده">` : ''}</div>
+          <div class="form-field full"><label for="profilePhone">شمارهٔ موبایل برای هماهنگی ارسال</label><input class="form-control" id="profilePhone" name="phone" type="tel" inputmode="tel" placeholder="مثلاً 09121234567" value="${escapeHtml(state.myContact?.phone || '')}"><small class="field-hint">شماره پنهان می‌ماند؛ فقط طرف مقابل معاملهٔ پذیرفته‌شده آن را می‌بیند.</small></div>
+        </div>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">ذخیرهٔ پروفایل</button></div>
+      </form>
+    </section>
+    ${myReviews.length ? `<section class="panel">
+      <div class="panel-head"><h2>آخرین نظرات خریداران</h2></div>
+      <div class="review-list">${myReviews.map((r) => `<div class="review-item">${starsHtml(r.rating)}<p>${escapeHtml(r.comment || 'بدون توضیح')}</p><time>${escapeHtml(formatTime(r.createdAt))}</time></div>`).join('')}</div>
+    </section>` : ''}`;
   }
 
   const note = mode === 'supabase'
@@ -713,6 +831,13 @@ async function refresh() {
     state.requests = data.requests;
     state.notifications = data.notifications;
     state.deals = data.deals || [];
+    state.reviews = data.reviews || [];
+    state.pledges = data.pledges || [];
+    state.profiles = data.profiles || {};
+    state.myContact = data.contact || state.myContact;
+    if (!state.myContact) {
+      state.myContact = { userId: user?.id, phone: state.myContact?.phone || '' };
+    }
     state.error = '';
   } catch (error) {
     state.error = error?.message || 'بارگذاری داده ممکن نشد.';
@@ -745,7 +870,7 @@ function openEntryModal(type) {
     </div>
     <form id="entryForm" data-type="${type}">
       <div class="form-grid">
-        <div class="form-field full"><label for="entryTitle">${listing ? 'نام کالا' : 'چه کالایی نیاز داری؟'}</label><input class="form-control" id="entryTitle" name="title" required maxlength="90" placeholder="مثلاً کارتن سه‌لایه سایز متوسط"><small class="field-hint" id="entryTitleHint" hidden>برای پیش‌نمایش، اول نام کالا را وارد کن.</small></div>
+        <div class="form-field full"><label for="entryTitle">${listing ? 'نام کالا' : 'چه کالایی نیاز داری؟'}</label><div class="voice-field-row"><input class="form-control" id="entryTitle" name="title" required maxlength="90" placeholder="مثلاً کارتن سه‌لایه سایز متوسط"><button class="btn btn-light mic-btn" type="button" data-action="voice-field" data-field="entryTitle" aria-label="گفتن نام کالا با صدا" title="گفتن با صدا">${iconMic()}</button></div><small class="field-hint" id="entryTitleHint" hidden>برای پیش‌نمایش، اول نام کالا را وارد کن.</small></div>
         <div class="form-field"><label for="entryCategory">دسته‌بندی</label><select class="form-control" id="entryCategory" name="category" required>${CATEGORIES.map((c) => `<option>${escapeHtml(c)}</option>`).join('')}</select></div>
         <div class="form-field"><label for="entryCity">محل (روستا یا شهر)</label><input class="form-control" id="entryCity" name="city" required maxlength="40" value="باغ ملک" placeholder="مثلاً باغ ملک"></div>
         <div class="form-field"><label for="entryQuantity">${listing ? 'موجودی' : 'مقدار مورد نیاز'}</label><input class="form-control" id="entryQuantity" name="quantity" type="number" min="1" step="1" required placeholder="مثلاً ۱۰۰"></div>
@@ -757,6 +882,7 @@ function openEntryModal(type) {
         <div class="form-field"><label for="entrySellerType">تو کی هستی؟</label><select class="form-control" id="entrySellerType" name="sellerType"><option value="producer">تولیدکننده / کشاورز (خرید مستقیم)</option><option value="business">کسب‌وکار</option><option value="shop">فروشگاه</option><option value="individual">فرد</option></select></div>
         <div class="form-field"><label for="entryMinOrder">حداقل سفارش (اختیاری)</label><input class="form-control" id="entryMinOrder" name="minOrder" type="number" min="1" step="any" placeholder="مثلاً ۱۰"></div>
         <div class="form-field"><label for="entryDelivery">نحوهٔ تحویل</label><select class="form-control" id="entryDelivery" name="delivery"><option value="both">حضوری در محل یا ارسال</option><option value="pickup">فقط تحویل حضوری</option><option value="local">تحویل محلی در شهر</option><option value="shipping">ارسال باربری</option></select></div>
+        <div class="form-field"><label for="entryDeliveryRange">شعاع ارسال (کیلومتر، اختیاری)</label><input class="form-control" id="entryDeliveryRange" name="deliveryRangeKm" type="number" min="1" step="1" placeholder="مثلاً ۳۰"><small class="field-hint">تا چند کیلومتری ارسال می‌کنی؟ برای خریدار مهم است.</small></div>
         <div class="form-field" data-offer-field="availableFrom" hidden><label for="entryAvailableFrom">تاریخ آماده‌سازی / برداشت</label><input class="form-control" id="entryAvailableFrom" name="availableFrom" type="date"><small class="field-hint">تاریخ را از انتخاب‌گر گوشی یا مرورگر انتخاب کن.</small></div>
         <div class="form-field" data-offer-field="expiresAt" hidden><label for="entryExpiresAt">مهلت فروش محصول مازاد</label><input class="form-control" id="entryExpiresAt" name="expiresAt" type="date"><small class="field-hint">تاریخ را از انتخاب‌گر گوشی یا مرورگر انتخاب کن.</small></div>
         <div class="form-field full"><label>عکس یا فیلم کالا (اختیاری)</label><label class="file-drop" for="entryMedia">انتخاب عکس یا فیلم از گالری</label><input class="file-input" id="entryMedia" name="media" type="file" accept="image/*,video/*" hidden><small class="field-hint">عکس تا ۱۰۰۰ پیکسل ویرایش می‌شود؛ از فیلم، پوستر ساخته می‌شود.</small></div>
@@ -765,6 +891,60 @@ function openEntryModal(type) {
       </div>
       <p class="form-note">کارمزد ۲٪ از هر طرف بر اساس قیمت توافق‌شده محاسبه می‌شود و پیش از پذیرش قابل بررسی است.</p>
       <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button>${listing ? '<button class="btn btn-quiet" type="button" data-action="preview-content">پیش‌نمایش محتوا</button>' : ''}<button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
+    </form>`);
+}
+
+/* ---------- مودال‌های پیش‌فروش گروهی و امتیاز ---------- */
+
+function openPledgeModal(item) {
+  if (!state.user) {
+    showToast('برای رزرو مقدار اول وارد حساب شو.');
+    setView('account');
+    return;
+  }
+  const mine = state.pledges.find((p) => p.listingId === item.id && p.buyerId === state.user.id && p.status === 'pledged');
+  const reserved = pledgedSum(state.pledges, item.id);
+  const remaining = Math.max(0, Number(item.quantity) - reserved + (mine ? Number(mine.quantity) : 0));
+  showModal(`<div class="modal-head">
+      <div><h2 id="modalTitle">پیوستن به پیش‌فروش گروهی</h2><p>${escapeHtml(item.title)} · رزرو خریداران: ${faNumber(reserved)} از ${faNumber(item.quantity)} ${escapeHtml(item.unit)}</p></div>
+      <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
+    </div>
+    <form id="pledgeForm" data-listing="${escapeHtml(item.id)}">
+      <div class="form-grid">
+        <div class="form-field"><label for="pledgeQuantity">مقدار رزرو (${escapeHtml(item.unit)})</label><input class="form-control" id="pledgeQuantity" name="quantity" type="number" min="1" step="1" max="${remaining}" value="${mine ? Number(mine.quantity) : ''}" required></div>
+        <div class="form-field full"><label for="pledgeMessage">یادداشت برای فروشنده (اختیاری)</label><textarea class="form-control" id="pledgeMessage" name="message" maxlength="300" placeholder="مثلاً برداشت پاییز، تحویل در مزرعه"></textarea></div>
+      </div>
+      <p class="form-note">رزرو یک قول خرید است، نه پرداخت: با رسیدن جمع رزروها به هدف، فروشنده با هر خریدار چانه‌زنی و تحویل را جمع می‌کند. تا ${faNumber(remaining)} ${escapeHtml(item.unit)} باقی مانده.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${mine ? 'به‌روزرسانی رزرو' : 'ثبت رزرو'}</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
+    </form>`);
+}
+
+function openPledgesModal(item) {
+  const rows = state.pledges.filter((p) => p.listingId === item.id && p.status === 'pledged');
+  const reserved = pledgedSum(state.pledges, item.id);
+  showModal(`<div class="modal-head">
+      <div><h2 id="modalTitle">خریداران پیش‌فروش گروهی</h2><p>${escapeHtml(item.title)} · جمع رزرو: ${faNumber(reserved)} از ${faNumber(item.quantity)} ${escapeHtml(item.unit)}</p></div>
+      <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
+    </div>
+    <div class="review-list">${rows.length ? rows.map((p) => `<div class="review-item"><strong>${escapeHtml(p.buyerName)}</strong><span>${faNumber(p.quantity)} ${escapeHtml(item.unit)}</span>${p.message ? `<small>${escapeHtml(p.message)}</small>` : ''}<time>${escapeHtml(formatTime(p.createdAt))}</time></div>`).join('') : '<div class="empty-state">هنوز خریداری رزرو نکرده است.</div>'}</div>`);
+}
+
+function openReviewModal(deal) {
+  const listing = state.listings.find((item) => item.id === deal.listingId);
+  const title = listing?.title || 'معامله';
+  showModal(`<div class="modal-head">
+      <div><h2 id="modalTitle">امتیاز و نظر دربارهٔ فروشنده</h2><p>معاملهٔ «${escapeHtml(title)}» — امتیاز فقط یک‌بار برای هر معامله ثبت می‌شود.</p></div>
+      <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
+    </div>
+    <form id="reviewForm" data-deal="${escapeHtml(deal.id)}" data-seller="${escapeHtml(deal.sellerId)}">
+      <div class="form-field full"><label>امتیاز (۱ تا ۵)</label>
+        <div class="rating-input" role="radiogroup" aria-label="امتیاز">
+          ${[1, 2, 3, 4, 5].map((n) => `<label class="rate-option"><input type="radio" name="rating" value="${n}" required>${n}</label>`).join('')}
+        </div>
+      </div>
+      <div class="form-field full"><label for="reviewComment">نظر (اختیاری)</label><textarea class="form-control" id="reviewComment" name="comment" maxlength="400" placeholder="مثلاً کیفیت خوب بود و سر وقت تحویل داد"></textarea></div>
+      <p class="form-note">نظر تو با نام نمایشی‌ات برای همهٔ کاربران دیده می‌شود.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">ثبت امتیاز</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
     </form>`);
 }
 
@@ -991,6 +1171,99 @@ document.addEventListener('click', (event) => {
   if (name === 'signout') {
     api.signOut().then(() => { state.user = null; showToast('از حساب خارج شدی.'); return refresh(); });
   }
+
+  if (name === 'voice-field') {
+    const field = document.getElementById(action.dataset.field);
+    if (!field) return;
+    if (!SpeechRecognition) { showToast('این مرورگر ضبط صدا را پشتیبانی نمی‌کند؛ در Safari باز کن.'); return; }
+    const localRecognizer = new SpeechRecognition();
+    localRecognizer.lang = 'fa-IR';
+    localRecognizer.interimResults = false;
+    localRecognizer.continuous = false;
+    action.classList.add('listening');
+    localRecognizer.onresult = (event) => { field.value = event.results[0][0].transcript.trim(); };
+    localRecognizer.onerror = () => showToast('ضبط صدا قطع شد؛ دوباره میکروفن را بزن.');
+    localRecognizer.onend = () => action.classList.remove('listening');
+    try { localRecognizer.start(); showToast('حالا نام کالا را بگو…'); } catch { action.classList.remove('listening'); }
+    return;
+  }
+
+  if (name === 'pledge') {
+    const item = state.listings.find((x) => x.id === action.dataset.listing);
+    if (item) openPledgeModal(item);
+    return;
+  }
+
+  if (name === 'withdraw-pledge') {
+    if (state.busy) return;
+    state.busy = true;
+    api.withdrawPledge({ listingId: action.dataset.listing })
+      .then(async () => { showToast('رزرو تو لغو شد.'); await refresh(); })
+      .catch((error) => showToast(error.message))
+      .finally(() => { state.busy = false; });
+    return;
+  }
+
+  if (name === 'view-pledges') {
+    const item = state.listings.find((x) => x.id === action.dataset.listing);
+    if (item) openPledgesModal(item);
+    return;
+  }
+
+  if (name === 'review-deal') {
+    const deal = state.deals.find((item) => item.id === action.dataset.deal);
+    if (deal) openReviewModal(deal);
+    return;
+  }
+
+  if (name === 'get-contact') {
+    const userId = action.dataset.user;
+    if (!userId) return;
+    showToast('در حال گرفتن شماره…');
+    api.getContact(userId).then((contact) => {
+      if (!contact || !contact.phone) {
+        showToast('طرف مقابل هنوز شماره‌اش را در حسابش ثبت نکرده؛ از چت پیام بده.');
+        return;
+      }
+      state.contactCache.set(userId, contact);
+      render();
+    }).catch((error) => showToast(error.message));
+    return;
+  }
+
+  if (name === 'copy-contact') {
+    const phone = action.dataset.phone || '';
+    navigator.clipboard?.writeText(phone).then(() => showToast('شماره کپی شد.')).catch(() => showToast(`شماره: ${phone}`));
+    return;
+  }
+
+  if (name === 'share-contact') {
+    setView('account');
+    document.getElementById('profilePhone')?.focus();
+    return;
+  }
+
+  if (name === 'share-listing') {
+    const item = state.listings.find((x) => x.id === action.dataset.item);
+    if (!item) return;
+    const text = `${item.title} — ${faNumber(item.price)} تومان برای هر ${item.unit} · ${item.city} · بازار هوشمند`;
+    const url = listingShareUrl();
+    const kind = action.dataset.kind;
+    if (kind === 'whatsapp') {
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank', 'noopener');
+      return;
+    }
+    if (kind === 'telegram') {
+      window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      return;
+    }
+    if (navigator.share) {
+      navigator.share({ title: item.title, text, url }).catch(() => {});
+      return;
+    }
+    navigator.clipboard?.writeText(`${text}\n${url}`).then(() => showToast('لینک کالا کپی شد.')).catch(() => showToast('لینک کپی نشد.'));
+    return;
+  }
 });
 
 document.getElementById('modalBackdrop').addEventListener('click', (event) => {
@@ -1033,6 +1306,7 @@ document.addEventListener('submit', async (event) => {
           availableFrom: String(data.get('availableFrom') || '') || null,
           expiresAt: String(data.get('expiresAt') || '') ? `${String(data.get('expiresAt'))}T23:59:59` : null,
           delivery: String(data.get('delivery') || 'both'),
+          deliveryRangeKm: data.get('deliveryRangeKm') ? Number(data.get('deliveryRangeKm')) : null,
           photo,
           cover: buildCover(item),
           features: content?.features || [],
@@ -1079,6 +1353,69 @@ document.addEventListener('submit', async (event) => {
       await refresh();
       setView('deals');
       showToast(payload.dealId ? 'پیشنهاد قیمت متقابل ارسال شد.' : 'پیشنهاد قیمت ارسال شد؛ پاسخ طرف مقابل در معاملات نمایش داده می‌شود.');
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
+  if (form.id === 'pledgeForm') {
+    event.preventDefault();
+    if (state.busy) return;
+    const data = new FormData(form);
+    const quantity = Number(data.get('quantity'));
+    if (!Number.isFinite(quantity) || quantity <= 0) { showToast('مقدار رزرو را درست وارد کن.'); return; }
+    state.busy = true;
+    try {
+      await api.pledgeOrder({ listingId: form.dataset.listing, quantity, message: String(data.get('message') || '').trim() });
+      closeModal();
+      await refresh();
+      showToast('رزرو تو در پیش‌فروش گروهی ثبت شد؛ فروشنده مطلع شد.');
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
+  if (form.id === 'reviewForm') {
+    event.preventDefault();
+    if (state.busy) return;
+    const data = new FormData(form);
+    const rating = Number(data.get('rating'));
+    if (!rating) { showToast('امتیاز را از ۱ تا ۵ انتخاب کن.'); return; }
+    state.busy = true;
+    try {
+      await api.submitReview({ dealId: form.dataset.deal, sellerId: form.dataset.seller, rating, comment: String(data.get('comment') || '').trim() });
+      closeModal();
+      await refresh();
+      showToast('امتیاز تو ثبت شد؛ برای فروشنده قابل دیدن است.');
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
+  if (form.id === 'profileForm') {
+    event.preventDefault();
+    if (state.busy) return;
+    const phone = String(new FormData(form).get('phone') || '').trim();
+    state.busy = true;
+    try {
+      const photo = state.pendingProfilePhoto ?? state.profiles[state.user?.id]?.sellerPhoto ?? '';
+      const [contactResult] = await Promise.all([
+        phone !== (state.myContact?.phone || '') ? api.updateContact({ phone }) : Promise.resolve(null),
+        photo !== (state.profiles[state.user?.id]?.sellerPhoto || '') ? api.updateProfile({ sellerPhoto: photo }) : Promise.resolve(null)
+      ]);
+      if (contactResult) state.myContact = contactResult;
+      state.pendingProfilePhoto = null;
+      await refresh();
+      showToast('پروفایل فروشنده ذخیره شد.');
     } catch (error) {
       showToast(error.message);
     } finally {
@@ -1146,7 +1483,10 @@ document.addEventListener('input', (event) => {
   }
 });
 
-document.addEventListener('change', (event) => {
+document.addEventListener('change', async (event) => {
+  if (event.target.name === 'rating') {
+    document.querySelectorAll('.rate-option').forEach((option) => option.classList.toggle('checked', option.querySelector('input')?.checked));
+  }
   if (event.target.id === 'entrySaleKind') {
     const kind = event.target.value;
     const availableFrom = document.querySelector('[data-offer-field="availableFrom"]');
@@ -1191,6 +1531,16 @@ document.addEventListener('change', (event) => {
       ? `<strong>فیلم انتخاب شد: ${escapeHtml(file.name)}</strong><span>از ثانیهٔ اول پوستر گرفته می‌شود و مثل عکس ویرایش می‌شود.</span>`
       : `<img src="${URL.createObjectURL(file)}" alt="پیش‌نمایش عکس کالا"><span>این عکس هنگام ثبت ویرایش و برش می‌شود.</span>`;
   }
+  if (event.target.id === 'profilePhotoInput') {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      state.pendingProfilePhoto = await editMedia(file);
+      render();
+    } catch {
+      showToast('عکس پردازش نشد؛ عکس دیگری انتخاب کن.');
+    }
+  }
 });
 
 window.addEventListener('hashchange', () => {
@@ -1232,6 +1582,11 @@ function guideAfterSignUp(name) {
 
 try { state.chat = dedupeChatHistory(JSON.parse(localStorage.getItem(CHAT_KEY) || '[]')); } catch { state.chat = []; }
 state.view = renderers[(location.hash || '#home').slice(1)] ? (location.hash || '#home').slice(1) : 'home';
+
+/* نصب روی گوشی: سرویس‌کار فقط روی نشانی امن (https یا localhost) ثبت می‌شود */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  navigator.serviceWorker.register('service-worker.js').catch(() => { /* نصب اختیاری است */ });
+}
 
 paintChrome();
 render();

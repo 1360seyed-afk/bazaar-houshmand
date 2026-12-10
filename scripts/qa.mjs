@@ -28,7 +28,8 @@ function has(file) {
 const required = [
   'index.html', 'styles.css', 'js/config.js', 'js/api.js', 'js/app.js', 'js/scene.js',
   'js/welcome.js', 'js/content.js', 'vendor/three.module.min.js', 'supabase/schema.sql',
-  'supabase/migrations/20261211_deal_negotiation.sql', 'supabase/migrations/20261212_deal_negotiation_hardening.sql'
+  'supabase/migrations/20261211_deal_negotiation.sql', 'supabase/migrations/20261212_deal_negotiation_hardening.sql',
+  'supabase/migrations/20261213_trust_logistics.sql', 'manifest.json', 'service-worker.js', 'icon.svg'
 ];
 for (const file of required) {
   if (has(file)) ok(`فایل هست: ${file}`);
@@ -121,6 +122,35 @@ if (/deal_offers/.test(apiText) && /async counterDeal/.test(apiText) && /async a
 else fail('بخشی از API چانه‌زنی معامله وجود ندارد');
 if (/deals:\s*renderDeals/.test(appText) && /data-action="counter-deal"/.test(appText) && /dealComparison/.test(appText)) ok('نمای معاملات، پیشنهاد متقابل و محاسبهٔ تخفیف در رابط کاربری هست');
 else fail('بخشی از رابط چانه‌زنی و تخفیف معامله وجود ندارد');
+
+/* ۸ب. اعتماد فروشنده، هماهنگی ارسال و پیش‌فروش گروهی */
+const trustFile = 'supabase/migrations/20261213_trust_logistics.sql';
+const trustText = has(trustFile) ? await read(trustFile) : '';
+for (const table of ['seller_reviews', 'delivery_contacts', 'group_pledges']) {
+  if (new RegExp(`create table if not exists public\\.${table}`).test(trustText)) ok(`جدول ${table} در مهاجرت اعتماد هست`);
+  else fail(`جدول ${table} در مهاجرت اعتماد نیست`);
+}
+for (const policy of ['seller_reviews_insert_buyer', 'delivery_contacts_read', 'group_pledges_insert_buyer']) {
+  if (trustText.includes(policy)) ok(`سیاست RLS ${policy} در مهاجرت هست`);
+  else fail(`سیاست RLS ${policy} در مهاجرت نیست`);
+}
+if (/revoke all on function public\.notify_seller_review\(\) from public, anon, authenticated/.test(trustText)
+  && /revoke all on function public\.notify_group_pledge\(\) from public, anon, authenticated/.test(trustText)) ok('تابع‌های تریگر امتیاز و رزرو از اجرای مستقیم بسته‌اند');
+else fail('تابع‌های تریگر امتیاز و رزرو ایمن‌سازی نشده‌اند');
+if (/async submitReview/.test(apiText) && /async pledgeOrder/.test(apiText) && /async getContact/.test(apiText) && /async updateContact/.test(apiText) && /marketStats/.test(apiText)) ok('API امتیاز، رزرو گروهی، شمارهٔ تماس و میانگین بازار را دارد');
+else fail('بخشی از API اعتماد و پیش‌فروش گروهی وجود ندارد');
+if (/groupPledgeBlock/.test(appText) && /data-action="pledge"/.test(appText) && /shareRow/.test(appText) && /data-action="share-listing"/.test(appText)
+  && /dealCoordinationHtml/.test(appText) && /data-action="get-contact"/.test(appText) && /openReviewModal/.test(appText) && /voice-field/.test(appText)
+  && /marketAverageChip/.test(appText) && /sellerTrustChip/.test(appText)) ok('رابط کاربری امتیاز، پیش‌فروش گروهی، اشتراک‌گذاری، هماهنگی ارسال، میانگین بازار و ثبت صوتی هست');
+else fail('بخشی از رابط کاربری اعتماد و پیش‌فروش گروهی وجود ندارد');
+if (/service-worker.js/.test(appText)) ok('ثبت سرویس‌کار (نصب روی گوشی و کار آفلاین) در app.js هست');
+else fail('ثبت سرویس‌کار در app.js نیست');
+const indexText = pageText['index.html'] || '';
+if (/rel="manifest"/.test(indexText) && /property="og:title"/.test(indexText)) ok('manifest و تگ‌های OG در index.html وصل شده‌اند');
+else fail('manifest یا تگ‌های OG در index.html نیست');
+const swText = has('service-worker.js') ? await read('service-worker.js') : '';
+if (/Supabase/.test(swText) && /origin !== self\.location\.origin/.test(swText)) ok('سرویس‌کار درخواست‌های سرور (Supabase) را کش نمی‌کند');
+else fail('سرویس‌کار باید درخواست‌های سرور را از کش خارج کند');
 
 /* ۹. صفحهٔ فارسی و RTL است */
 if (/<html[^>]+lang="fa"/.test(pageText['index.html'] || '')) ok('زبان صفحهٔ اصلی فارسی است');

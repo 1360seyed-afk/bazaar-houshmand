@@ -1,0 +1,16 @@
+{
+  "name": "بازار هوشمند · خرید و فروش محلی",
+  "short_name": "بازار هوشمند",
+  "description": "خرید و فروش مستقیم از تولیدکنندهٔ محلی: ثبت کالا، چانه‌زنی، پیش‌فروش برداشت و هماهنگی ارسال.",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7f6",
+  "theme_color": "#f5f7f6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
