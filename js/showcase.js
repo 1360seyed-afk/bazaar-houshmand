@@ -1,155 +1,164 @@
-/* کالای سه‌بعدی صفحهٔ خانه: مکعبی که عکس واقعی کالا روی وجوهش است،
-   آرام می‌چرخد، با کشیدن نشانگر می‌چرخد و با زدن روی آن صفحهٔ معامله باز می‌شود. */
+/* کالاهای صفحهٔ خانه: هر کالا یک کادر رنگی با مکعبی که عکس واقعی کالا روی وجه‌هایش است.
+   الگوی «Dog» و «Duck» از react-three-next (مجوز MIT): مکعب آرام می‌چرخد، با کشیدن می‌چرخد و کمی ادامه می‌دهد،
+   با نشانگر می‌درخشد و با زدن کوتاه، معامله باز می‌شود. */
 
+import { photoTexture } from './scene.js';
 import { buildCover } from './content.js';
 
-let active = null;
+const COLORS = {
+  'بسته‌بندی': '#d4f0e6',
+  'مواد غذایی': '#fbe6cc',
+  'تجهیزات': '#d7e9f1',
+  'مواد اولیه': '#f3ebc4',
+  'سایر': '#e3e9e6'
+};
+const GLOW = 0xff69b4;
 
-const faNumber = (n) => new Intl.NumberFormat('fa-IR').format(Number(n) || 0);
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let generation = 0;
+let disposers = [];
 
-function dispose() {
-  if (!active) return;
-  cancelAnimationFrame(active.frame);
-  clearInterval(active.timer);
-  active.observer?.disconnect();
-  active.renderer.dispose();
-  active = null;
+export function viewColor(category) {
+  return COLORS[category] || COLORS['سایر'];
 }
 
 export function unmountShowcase() {
-  dispose();
+  generation += 1;
+  disposers.forEach((dispose) => dispose());
+  disposers = [];
 }
 
 export async function mountShowcase(listings, onPick) {
-  const host = document.getElementById('showcase3d');
-  if (!host) return;
-  const items = (listings || []).filter((item) => item.photo || item.cover || item.title).slice(0, 4);
-  if (!items.length) return;
-  if (active && active.host === host) return;
-  dispose();
-
+  unmountShowcase();
+  const run = generation;
+  const hosts = [...document.querySelectorAll('[data-view-box]')];
+  if (!hosts.length) return;
   let THREE;
   try {
     THREE = await import('../vendor/three.module.min.js');
   } catch {
     return;
   }
+  for (const host of hosts) {
+    if (run !== generation) return;
+    const item = (listings || []).find((x) => x.id === host.dataset.viewBox);
+    if (!item) continue;
+    const dispose = await mountPanel(THREE, host, item, onPick, run);
+    if (dispose) disposers.push(dispose);
+  }
+}
 
-  host.innerHTML = '<div class="showcase-stage" id="showcaseStage"></div><p class="showcase-caption" id="showcaseCaption"></p>';
-  const stage = host.querySelector('#showcaseStage');
-  const caption = host.querySelector('#showcaseCaption');
-
+async function mountPanel(THREE, host, item, onPick, run) {
+  const texture = await photoTexture(THREE, item.photo || item.cover || buildCover(item, true));
+  if (run !== generation || !host.isConnected) {
+    texture.dispose();
+    return null;
+  }
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   } catch {
-    return;
+    texture.dispose();
+    return null;
   }
-  const width = stage.clientWidth || 320;
-  const height = stage.clientHeight || 210;
+  const width = host.clientWidth || 320;
+  const height = host.clientHeight || 240;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
-  stage.appendChild(renderer.domElement);
+  const canvas = renderer.domElement;
+  host.appendChild(canvas);
+  host.querySelector('.view-photo')?.remove();
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 40);
-  camera.position.set(0, 0, 4.6);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x0b2a23, 1.5));
-  const key = new THREE.DirectionalLight(0xffffff, 2.2);
-  key.position.set(2.4, 3, 4);
+  const fit = () => {
+    // کادر باید حدود ۲٫۴ واحد عرض و ارتفاع را ببیند تا مکعب و چرخشش جا شود
+    camera.position.set(0, 0, Math.max(3.9, 1.5 / (Math.tan(THREE.MathUtils.degToRad(20)) * camera.aspect)));
+    camera.lookAt(0, 0, 0);
+  };
+  fit();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x0b2a23, 2));
+  const key = new THREE.DirectionalLight(0xffffff, 1.6);
+  key.position.set(3, 4, 5);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xbfe9dc, 1.1);
-  rim.position.set(-3, 1, -3);
-  scene.add(rim);
 
-  const loader = new THREE.TextureLoader();
-  const loaded = await Promise.all(items.map((item) => new Promise((resolve) => {
-    loader.load(
-      item.photo || item.cover || buildCover(item, true),
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        const image = texture.image;
-        if (image?.width && image?.height) {
-          const aspect = image.width / image.height;
-          texture.center.set(0.5, 0.5);
-          if (aspect > 1) texture.repeat.set(1 / aspect, 1);
-          else texture.repeat.set(1, aspect);
-        }
-        resolve(texture);
-      },
-      undefined,
-      () => resolve(null)
-    );
-  })));
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8 });
+  material.emissive.set(GLOW);
+  material.emissiveIntensity = 0;
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), material);
+  scene.add(cube);
 
-  const group = new THREE.Group();
-  group.rotation.x = 0.16;
-  scene.add(group);
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.85, 1.85, 1.85),
-    Array.from({ length: 6 }, () => new THREE.MeshStandardMaterial({ color: 0x147d68, roughness: 0.55 }))
-  );
-  group.add(mesh);
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = { dragging: false, hovering: false, glow: 0, spin: still ? 0 : 0.5, velocity: 0, lastX: 0, travel: 0 };
+  let time = 0;
+  let frame = 0;
+  let last = performance.now();
 
-  let index = 0;
-  function paint() {
-    const texture = loaded[index];
-    mesh.material.forEach((material) => {
-      material.map = texture || null;
-      material.color.set(texture ? 0xffffff : 0x147d68);
-      material.needsUpdate = true;
-    });
-    const item = items[index];
-    caption.innerHTML = `<strong>${escapeHtml(item.title)}</strong><span>${faNumber(item.price)} تومان · ${escapeHtml(item.category || '')}</span>`;
+  function paint(delta) {
+    time += delta;
+    if (!state.dragging) {
+      cube.rotation.y += delta * state.spin + state.velocity;
+      state.velocity *= 0.92;
+    }
+    state.glow += ((state.hovering ? 1 : 0) - state.glow) * 0.12;
+    material.emissiveIntensity = state.glow * 0.35;
+    cube.scale.setScalar(1 + state.glow * 0.1);
+    cube.position.y = still ? 0 : Math.sin(time * 2.2) * 0.06;
+    renderer.render(scene, camera);
   }
-  paint();
 
-  const clock = new THREE.Clock();
-  let dragX = null;
-  renderer.domElement.addEventListener('pointerdown', (event) => { dragX = event.clientX; });
-  renderer.domElement.addEventListener('pointermove', (event) => {
-    if (dragX === null) return;
-    group.rotation.y += (event.clientX - dragX) * 0.01;
-    dragX = event.clientX;
+  canvas.style.cursor = 'pointer';
+  canvas.addEventListener('pointerenter', () => { state.hovering = true; });
+  canvas.addEventListener('pointerleave', () => { state.hovering = false; });
+  canvas.addEventListener('pointerdown', (event) => {
+    state.dragging = true;
+    state.lastX = event.clientX;
+    state.travel = 0;
+    state.velocity = 0;
+    canvas.setPointerCapture?.(event.pointerId);
   });
-  renderer.domElement.addEventListener('pointerup', () => { dragX = null; });
-  renderer.domElement.addEventListener('pointerleave', () => { dragX = null; });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!state.dragging) return;
+    const dx = event.clientX - state.lastX;
+    state.lastX = event.clientX;
+    state.travel += Math.abs(dx);
+    cube.rotation.y += dx * 0.012;
+    state.velocity = dx * 0.012;
+  });
+  const release = (event) => {
+    if (!state.dragging) return;
+    state.dragging = false;
+    if (event.type === 'pointerup' && state.travel < 6) onPick?.(item);
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
 
   function loop() {
-    const delta = Math.min(clock.getDelta(), 0.05);
-    if (dragX === null) group.rotation.y += delta * 0.45;
-    group.position.y = Math.sin(clock.getElapsedTime() * 0.9) * 0.05;
-    renderer.render(scene, camera);
-    if (active) active.frame = requestAnimationFrame(loop);
+    const now = performance.now();
+    const delta = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (!document.hidden) paint(delta);
+    frame = requestAnimationFrame(loop);
   }
 
-  active = {
-    host,
-    renderer,
-    frame: 0,
-    timer: setInterval(() => {
-      if (!active) return;
-      if (document.getElementById('modalBackdrop')?.hidden === false) return;
-      index = (index + 1) % items.length;
-      paint();
-    }, 4500),
-    observer: new ResizeObserver(() => {
-      if (!active) return;
-      const nextWidth = stage.clientWidth || width;
-      const nextHeight = stage.clientHeight || height;
-      renderer.setSize(nextWidth, nextHeight);
-      camera.aspect = nextWidth / nextHeight;
-      camera.updateProjectionMatrix();
-    })
-  };
-  active.observer.observe(stage);
-
-  renderer.domElement.addEventListener('click', () => {
-    if (dragX !== null) return;
-    onPick?.(items[index]);
+  const observer = new ResizeObserver(() => {
+    const nextWidth = host.clientWidth || width;
+    const nextHeight = host.clientHeight || height;
+    renderer.setSize(nextWidth, nextHeight);
+    camera.aspect = nextWidth / nextHeight;
+    camera.updateProjectionMatrix();
+    fit();
   });
-  renderer.domElement.style.cursor = 'pointer';
+  observer.observe(host);
 
-  loop();
+  paint(0);
+  frame = requestAnimationFrame(loop);
+
+  return () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    texture.dispose();
+    canvas.remove();
+  };
 }

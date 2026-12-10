@@ -54,10 +54,10 @@ export function computeMatches(listings, requests) {
 
 const demoSeed = {
   listings: [
-    { id: 'l1', title: 'کارتن سه‌لایه، سایز متوسط', category: 'بسته‌بندی', quantity: 2000, unit: 'عدد', price: 8500, city: 'باغ ملک', ownerName: 'تأمین بسته‌بندی آریا', description: 'مناسب بسته‌بندی فروشگاهی؛ تحویل از انبار باغ ملک.', createdAt: new Date().toISOString() },
-    { id: 'l2', title: 'خرمای کبکاب درجه یک', category: 'مواد غذایی', quantity: 500, unit: 'کیلوگرم', price: 145000, city: 'مبارکه', ownerName: 'نخلستان جنوب', description: 'محصول امسال، بسته‌بندی عمده؛ امکان ارسال باربری.', createdAt: new Date().toISOString() },
-    { id: 'l3', title: 'صندلی اداری مدل کارا', category: 'تجهیزات', quantity: 24, unit: 'عدد', price: 3250000, city: 'باغ ملک', ownerName: 'تجهیزات اداری نوین', description: 'مناسب دفتر کار؛ رنگ مشکی، آماده تحویل.', createdAt: new Date().toISOString() },
-    { id: 'l4', title: 'ظرف یک‌بارمصرف گیاهی', category: 'بسته‌بندی', quantity: 1200, unit: 'بسته', price: 68000, city: 'مبارکه', ownerName: 'سبزپک', description: 'بسته‌های ۵۰ عددی؛ مناسب کافه و رستوران.', createdAt: new Date().toISOString() }
+    { id: 'l1', photo: 'assets/cartons.jpg', title: 'کارتن سه‌لایه، سایز متوسط', category: 'بسته‌بندی', quantity: 2000, unit: 'عدد', price: 8500, city: 'باغ ملک', ownerName: 'تأمین بسته‌بندی آریا', description: 'مناسب بسته‌بندی فروشگاهی؛ تحویل از انبار باغ ملک.', createdAt: new Date().toISOString() },
+    { id: 'l2', photo: 'assets/dates.jpg', title: 'خرمای کبکاب درجه یک', category: 'مواد غذایی', quantity: 500, unit: 'کیلوگرم', price: 145000, city: 'مبارکه', ownerName: 'نخلستان جنوب', description: 'محصول امسال، بسته‌بندی عمده؛ امکان ارسال باربری.', createdAt: new Date().toISOString() },
+    { id: 'l3', photo: 'assets/chair.jpg', title: 'صندلی اداری مدل کارا', category: 'تجهیزات', quantity: 24, unit: 'عدد', price: 3250000, city: 'باغ ملک', ownerName: 'تجهیزات اداری نوین', description: 'مناسب دفتر کار؛ رنگ مشکی، آماده تحویل.', createdAt: new Date().toISOString() },
+    { id: 'l4', photo: 'assets/cups.png', title: 'ظرف یک‌بارمصرف گیاهی', category: 'بسته‌بندی', quantity: 1200, unit: 'بسته', price: 68000, city: 'مبارکه', ownerName: 'سبزپک', description: 'بسته‌های ۵۰ عددی؛ مناسب کافه و رستوران.', createdAt: new Date().toISOString() }
   ],
   requests: [
     { id: 'r1', title: 'خرید کارتن برای بسته‌بندی سفارش‌ها', category: 'بسته‌بندی', quantity: 1500, unit: 'عدد', budget: 10000, city: 'باغ ملک', buyerName: 'فروشگاه آنلاین نمونه', description: 'تحویل در باغ ملک؛ کیفیت یکنواخت و امکان خرید تکراری.', createdAt: new Date().toISOString() },

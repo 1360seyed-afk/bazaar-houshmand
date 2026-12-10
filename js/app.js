@@ -1,9 +1,9 @@
 import { api, mode, feeRate, feeBreakdown, computeMatches } from './api.js';
-import { mountHeroScene } from './scene.js';
+import { mountHeroScene, unmountHeroScene } from './scene.js';
 import { initWelcome } from './welcome.js';
 import { buildCover, buildContent, editMedia, inferCategory } from './content.js';
 import { mountMarketNodes, unmountMarketNodes } from './nodes.js';
-import { mountShowcase, unmountShowcase } from './showcase.js';
+import { mountShowcase, unmountShowcase, viewColor } from './showcase.js';
 
 const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'سایر'];
 const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر'];
@@ -298,25 +298,32 @@ function matchCard(m) {
 
 /* ---------- نماها ---------- */
 
+function viewRow(item, tag, title, text, flip) {
+  const box = item
+    ? `<div class="view-box" data-view-box="${escapeHtml(item.id)}" style="background:${viewColor(item.category)}"><img class="view-photo" src="${escapeHtml(item.photo || item.cover || buildCover(item, true))}" alt="${escapeHtml(item.title)}"></div>`
+    : '<div class="view-box" style="background:#d4f0e6"></div>';
+  const price = item ? `<div class="view-price">${escapeHtml(item.title)} · ${faNumber(item.price)} تومان برای هر ${escapeHtml(item.unit)}</div>` : '';
+  return `<section class="view-row${flip ? ' flip' : ''}">
+    <div class="view-copy"><span class="view-tag">${tag}</span><h2>${title}</h2><p>${text}</p>${price}</div>
+    ${box}
+  </section>`;
+}
+
 function renderHome() {
   const matches = computeMatches(state.listings, state.requests).slice(0, 2);
   const recent = state.listings.slice(0, 3);
-  return `${header('بازار شفاف، انتخاب هوشمند', 'کالا و نیازت را ثبت کن؛ گزینه‌های مرتبط را یک‌جا ببین.')}
-  <section class="hero">
-    <div class="hero-copy">
-      <div class="hero-kicker"><span class="live-dot"></span> مناسب کسب‌وکارها و خریدهای شخصی</div>
-      <h1>از ثبت کالا تا پیدا کردن<br>خریدار مناسب، ساده‌تر.</h1>
-      <p>bazare hooshmand به خریدار و فروشنده کمک می‌کند اطلاعات روشن‌تری ببینند و گزینه‌های مرتبط را سریع‌تر پیدا کنند.</p>
-      <div class="hero-actions">
-        <button class="btn btn-primary" data-action="new-listing">＋ ثبت کالای قابل فروش</button>
-        <button class="btn btn-light" data-action="new-request">ثبت درخواست خرید</button>
-      </div>
+  return `<section class="home-hero">
+    <div class="home-kicker">bazare hooshmand · خرید و فروش محلی</div>
+    <h1>بازار هوشمند، شفاف و بی‌واسطه</h1>
+    <p>کالا و نیازت را ثبت کن؛ عکس واقعی، قیمت و گزینه‌های مرتبط را یک‌جا ببین.</p>
+    <div class="home-actions">
+      <button class="btn btn-primary" data-action="new-listing">＋ ثبت کالای قابل فروش</button>
+      <button class="btn btn-light" data-action="new-request">ثبت درخواست خرید</button>
     </div>
-    <div class="hero-visual" aria-hidden="true">
-      <div class="hero-3d" id="hero3d"></div>
-      <span class="orbit-tag one">کالا</span><span class="orbit-tag two">درخواست</span><span class="orbit-tag three">تطبیق</span>
-    </div>
+    <div class="home-3d" id="home3d" aria-label="کالاهای بازار در مدار سه‌بعدی"></div>
   </section>
+  ${viewRow(state.listings[0], 'فروشنده', 'کالای خودت را ثبت کن', 'عکس واقعی کالا را بگذار؛ محتوا، ویژگی‌ها و قیمت را بازار برایت می‌سازد. هر معامله با کارمزد ۲٪ از هر طرف انجام می‌شود.', false)}
+  ${viewRow(state.listings[1] || state.listings[0], 'خریدار', 'نیازت را ثبت کن', 'درخواست خرید بده تا فروشندهٔ متناسب را ببینی. تطبیق بر اساس دسته، شهر، مقدار و بودجه است.', true)}
   <section class="stats">
     <div class="stat-card"><span class="stat-icon">▤</span><div><strong>${faNumber(state.listings.length)}</strong><small>کالای فعال در بازار</small></div></div>
     <div class="stat-card"><span class="stat-icon">⌕</span><div><strong>${faNumber(state.requests.length)}</strong><small>درخواست خرید</small></div></div>
@@ -325,10 +332,6 @@ function renderHome() {
   <section class="panel voice-report">
     <div class="panel-head"><h2>بازار هوشمند چه بخش‌هایی دارد؟</h2><button class="btn btn-quiet btn-small" type="button" data-action="voice-report">شنیدن گزارش صوتی</button></div>
     <p class="listing-description">خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست، تطبیق، اعلان فوری، ورود با ایمیل و رمز، کارمزد ۲٪ از هر طرف و دستورهای صوتی. هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل و اتصال به شبکه‌های اجتماعی.</p>
-  </section>
-  <section class="showcase-3d">
-    <div class="showcase-head"><h2>کالا در دستِ سه‌بعدی</h2><p>مکعب را با انگشت یا نشانگر بچرخان؛ روی آن بزن تا معامله را ببینی.</p></div>
-    <div id="showcase3d"></div>
   </section>
   <section class="match-preview">
     <div class="match-preview-top">
@@ -496,6 +499,16 @@ function openDealForNode(item) {
   openDealModal({ listing: item });
 }
 
+function heroImages() {
+  return state.listings.length ? state.listings.slice(0, 6).map((item) => item.photo || item.cover || buildCover(item, true)) : undefined;
+}
+
+function pickHeroItem(index) {
+  const item = state.listings.slice(0, 6)[index];
+  if (item) openDealForNode(item);
+  else setView('market');
+}
+
 function render() {
   if (!renderers[state.view]) state.view = 'home';
   const errorBlock = state.error
@@ -507,10 +520,11 @@ function render() {
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === state.view));
   paintChrome();
   if (state.view === 'home') {
-    mountHeroScene();
+    mountHeroScene(document.getElementById('home3d'), { images: heroImages(), onPick: pickHeroItem });
     mountShowcase(state.listings, openDealForNode);
   } else {
     unmountShowcase();
+    unmountHeroScene('home3d');
   }
   if (state.view === 'market') mountMarketNodes(listingsForView(), openDealForNode);
   else unmountMarketNodes();

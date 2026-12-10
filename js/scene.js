@@ -1,123 +1,210 @@
-/* صحنهٔ سه‌بعدی سبک صفحهٔ خانه: چند جعبهٔ بسته‌بندی که آرام می‌چرخند.
-   three.js از پوشهٔ vendor بارگذاری می‌شود تا به CDN وابسته نباشیم.
-   اگر WebGL در دسترس نباشد، همان پس‌زمینهٔ CSS می‌ماند. */
+/* صحنهٔ سه‌بعدی «اتم» از react-three-next (مجوز MIT) با عکس‌های واقعی کالاها:
+   سه مدار بیضوی، کرهٔ مرکزی و عکس‌هایی که روی مدارها می‌چرخند.
+   کرهٔ مرکزی با نشانگر رنگش عوض می‌شود و کلیکش بازار را باز می‌کند؛
+   هر عکس با نشانگر بزرگ می‌شود و کلیکش همان را باز می‌کند.
+   اگر WebGL یا three.js در دسترس نباشد، جای صحنه خالی می‌ماند و بقیهٔ صفحه کار می‌کند. */
 
-let renderer = null;
-let hostElement = null;
-let resizeScene = null;
-let startScene = null;
-let running = false;
+export const SAMPLE_IMAGES = [
+  'assets/dates.jpg', 'assets/cartons.jpg', 'assets/chair.jpg', 'assets/sugar.jpg', 'assets/cups.png'
+];
 
-export async function mountHeroScene() {
-  const host = document.getElementById('hero3d');
-  if (!host) return;
+const BRAND = 0x147d68;
+const HOT = 0xff69b4;
+const RING = 0x6cc7ad;
+const live = new Map();
 
-  if (renderer) {
-    if (hostElement !== host) {
-      host.appendChild(renderer.domElement);
-      host.classList.add('loaded');
-      hostElement = host;
-      resizeScene();
-      startScene();
-    }
-    return;
+export function unmountHeroScene(id) {
+  live.get(id)?.dispose();
+  live.delete(id);
+}
+
+export async function photoTexture(THREE, source) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  const image = new Image();
+  image.src = source;
+  try {
+    await image.decode();
+    const scale = Math.max(512 / image.width, 512 / image.height);
+    context.drawImage(image, (512 - image.width * scale) / 2, (512 - image.height * scale) / 2, image.width * scale, image.height * scale);
+  } catch {
+    context.fillStyle = '#0f5c4d';
+    context.fillRect(0, 0, 512, 512);
   }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
+export function mountHeroScene(host, { images = SAMPLE_IMAGES, intro = false, onPick } = {}) {
+  if (!host) return null;
+  unmountHeroScene(host.id);
+  const controller = {
+    alive: true,
+    growTarget: intro ? 0.55 : 1,
+    teardown: null,
+    expand() { controller.growTarget = 1; },
+    dispose() {
+      controller.alive = false;
+      controller.teardown?.();
+    }
+  };
+  live.set(host.id, controller);
+  build(host, controller, images, onPick);
+  return controller;
+}
+
+async function build(host, controller, images, onPick) {
   let THREE;
   try {
     THREE = await import('../vendor/three.module.min.js');
   } catch {
     return;
   }
+  if (!controller.alive || !host.isConnected) return;
 
-  const width = host.clientWidth || 230;
-  const height = host.clientHeight || 230;
-
+  let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   } catch {
-    renderer = null;
     return;
   }
-
+  const canvas = renderer.domElement;
+  const width = host.clientWidth || 320;
+  const height = host.clientHeight || 320;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
-  host.appendChild(renderer.domElement);
-  host.classList.add('loaded');
-  hostElement = host;
+  host.appendChild(canvas);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 40);
-  camera.position.set(0, 1.15, 5.8);
-  camera.lookAt(0, 0, 0);
+  const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 60);
+  const fit = () => {
+    // نصف عرض دید حدود ۲٫۴ واحد می‌ماند تا مدارها و عکس‌ها داخل کادر باشند
+    camera.position.set(0, 0, Math.max(6.2, 2.4 / (Math.tan(THREE.MathUtils.degToRad(20)) * camera.aspect)));
+    camera.lookAt(0, 0, 0);
+  };
+  fit();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x0b2a23, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 1.8);
+  key.position.set(4, 5, 6);
+  scene.add(key);
 
-  scene.add(new THREE.HemisphereLight(0xd8fff1, 0x072720, 1.6));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
-  keyLight.position.set(3.2, 5, 4);
-  scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0x9ff3d7, 1.4);
-  rimLight.position.set(-4, 1.4, -3);
-  scene.add(rimLight);
+  const root = new THREE.Group();
+  root.scale.setScalar(0.62);
+  scene.add(root);
+  const orbit = new THREE.Group();
+  root.add(orbit);
 
-  const group = new THREE.Group();
-  group.rotation.x = 0.18;
-  group.scale.setScalar(0.78);
-  scene.add(group);
+  const sphereMaterial = new THREE.MeshPhysicalMaterial({ color: BRAND, roughness: 0.5 });
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.55, 48, 48), sphereMaterial);
+  sphere.userData.index = -1;
+  orbit.add(sphere);
+  const baseColor = new THREE.Color(BRAND);
+  const hotColor = new THREE.Color(HOT);
 
-  const crateMaterial = new THREE.MeshStandardMaterial({ color: 0x0a3f36, roughness: 0.45, metalness: 0.08 });
-  const lightCrateMaterial = new THREE.MeshStandardMaterial({ color: 0xe9f6f1, roughness: 0.75 });
-  const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc8ffe9, transparent: true, opacity: 0.85 });
-
-  const crates = [
-    { size: 1.6, position: [0, -0.25, 0], material: lightCrateMaterial, tilt: [0, 0, 0] },
-    { size: 0.92, position: [-1.55, 0.72, 0.5], material: crateMaterial, tilt: [0.3, 0.6, 0.2] },
-    { size: 0.72, position: [1.6, 0.5, -0.35], material: crateMaterial, tilt: [-0.2, 0.4, -0.3] },
-    { size: 0.58, position: [1.15, -1.4, 0.5], material: lightCrateMaterial, tilt: [0.4, -0.5, 0.1] }
-  ].map((item, index) => {
-    const geometry = new THREE.BoxGeometry(item.size, item.size, item.size);
-    const mesh = new THREE.Mesh(geometry, item.material);
-    mesh.position.set(...item.position);
-    mesh.rotation.set(...item.tilt);
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), edgeMaterial));
-    group.add(mesh);
-    return { mesh, base: mesh.position.clone(), phase: index * 1.9 };
+  const ringMaterial = new THREE.MeshStandardMaterial({ color: RING, roughness: 0.45 });
+  const rings = [0, 1, -1].map((angle) => {
+    const ring = new THREE.Group();
+    ring.rotation.z = angle;
+    orbit.add(ring);
+    const points = Array.from({ length: 64 }, (_, i) => {
+      const a = (i / 64) * Math.PI * 2;
+      return new THREE.Vector3(3 * Math.cos(a), 1.15 * Math.sin(a), 0);
+    });
+    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), 220, 0.08, 10, true);
+    ring.add(new THREE.Mesh(tube, ringMaterial));
+    return ring;
   });
 
-  const clock = new THREE.Clock();
+  const pickables = [sphere];
+  const cards = [];
+  const pointer = new THREE.Vector2();
+  const raycaster = new THREE.Raycaster();
+  const tmp = new THREE.Vector3();
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let hovered = null;
+  let grow = controller.growTarget;
+  let time = 0;
+  let frame = 0;
+  let last = performance.now();
 
-  function paint() {
-    const time = clock.getElapsedTime();
-    group.rotation.y = time * 0.34;
-    crates.forEach((crate) => {
-      crate.mesh.position.y = crate.base.y + Math.sin(time * 0.9 + crate.phase) * 0.09;
+  function paint(delta) {
+    time += delta;
+    if (!still) orbit.rotation.set(Math.cos(time) * Math.PI / 8, Math.sin(time) * Math.PI / 8, -time / 4);
+    grow += (controller.growTarget - grow) * 0.05;
+    orbit.scale.setScalar(grow);
+    sphereMaterial.color.lerp(hovered === sphere ? hotColor : baseColor, 0.12);
+    root.updateMatrixWorld(true);
+    cards.forEach((card) => {
+      const data = card.userData;
+      if (!still) data.u += delta * data.speed;
+      tmp.set(3 * Math.cos(data.u), 1.15 * Math.sin(data.u), 0);
+      data.ring.localToWorld(tmp);
+      card.position.copy(tmp);
+      card.quaternion.copy(camera.quaternion);
+      data.scale += ((card === hovered ? 1.2 : 1) - data.scale) * 0.15;
+      card.scale.setScalar(0.78 * grow * data.scale);
     });
     renderer.render(scene, camera);
   }
 
   function loop() {
-    if (!running) return;
-    if (document.body.contains(renderer.domElement) && !document.hidden) paint();
-    requestAnimationFrame(loop);
+    const now = performance.now();
+    const delta = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (!document.hidden) paint(delta);
+    frame = requestAnimationFrame(loop);
   }
 
-  startScene = () => {
-    if (running) return;
-    running = true;
-    requestAnimationFrame(loop);
+  const pick = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.intersectObjects(pickables, false)[0]?.object || null;
   };
+  canvas.addEventListener('pointermove', (event) => {
+    hovered = pick(event);
+    canvas.style.cursor = hovered ? 'pointer' : 'default';
+  });
+  canvas.addEventListener('pointerleave', () => {
+    hovered = null;
+    canvas.style.cursor = 'default';
+  });
+  canvas.addEventListener('click', (event) => {
+    const hit = pick(event);
+    if (hit) onPick?.(hit.userData.index);
+  });
 
-  resizeScene = () => {
-    if (!hostElement || !renderer) return;
-    const nextWidth = hostElement.clientWidth || width;
-    const nextHeight = hostElement.clientHeight || height;
+  const observer = new ResizeObserver(() => {
+    const nextWidth = host.clientWidth || width;
+    const nextHeight = host.clientHeight || height;
     renderer.setSize(nextWidth, nextHeight);
     camera.aspect = nextWidth / nextHeight;
     camera.updateProjectionMatrix();
-    if (!running) paint();
+    fit();
+  });
+  observer.observe(host);
+
+  controller.teardown = () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    canvas.remove();
   };
 
-  new ResizeObserver(() => resizeScene()).observe(host);
+  paint(0);
+  frame = requestAnimationFrame(loop);
 
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) paint();
-  else startScene();
+  const textures = await Promise.all(images.slice(0, 6).map((source) => photoTexture(THREE, source)));
+  if (!controller.alive) return;
+  textures.forEach((texture, i) => {
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), new THREE.MeshBasicMaterial({ map: texture }));
+    card.userData = { index: i, ring: rings[i % 3], u: (i / textures.length) * Math.PI * 2, speed: i % 2 ? -0.32 : 0.32, scale: 1 };
+    scene.add(card);
+    cards.push(card);
+    pickables.push(card);
+  });
 }
