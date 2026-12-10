@@ -264,6 +264,17 @@ textarea.form-control{height:auto;padding:10px 12px;min-height:74px;resize:verti
 .fee-row.total span{color:var(--ink)}
 .fee-row.fee span{color:#8a4c12}
 
+/* کالای سه‌بعدی صفحهٔ خانه */
+.showcase-3d{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:16px}
+.showcase-head h2{margin:0;font-size:14px}
+.showcase-head p{margin:2px 0 10px;color:var(--muted);font-size:10.5px}
+.showcase-stage{height:220px;border-radius:16px;background:linear-gradient(140deg,#0f5c4d,#1c9a7e);overflow:hidden}
+.showcase-stage canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+.showcase-caption{margin:9px 0 0;text-align:center;display:grid;gap:1px}
+.showcase-caption strong{font-size:12px}
+.showcase-caption span{font-size:10px;color:var(--muted)}
+.listing-card{transition:transform .18s ease-out,border-color .15s,box-shadow .15s;will-change:transform}
+
 /* توست */
 .toast{position:fixed;bottom:88px;right:50%;transform:translate(50%,20px);background:#173b33;color:#eaf7f2;padding:10px 16px;border-radius:12px;font-size:11.5px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;max-width:88vw;text-align:center}
 .toast.show{opacity:1;transform:translate(50%,0)}

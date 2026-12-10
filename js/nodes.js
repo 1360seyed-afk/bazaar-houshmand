@@ -24,10 +24,18 @@ async function textureFor(THREE, item) {
   canvas.height = 420;
   const context = canvas.getContext('2d');
   const cover = new Image();
-  cover.src = buildCover(item, true);
+  const source = item.photo || buildCover(item, true);
+  cover.src = source;
   try {
     await cover.decode();
-    context.drawImage(cover, 0, 0, 512, 420);
+    const scale = Math.max(512 / cover.width, 420 / cover.height);
+    context.drawImage(
+      cover,
+      (512 - cover.width * scale) / 2,
+      (420 - cover.height * scale) / 2,
+      cover.width * scale,
+      cover.height * scale
+    );
   } catch {
     context.fillStyle = '#0f5c4d';
     context.fillRect(0, 0, 512, 420);

@@ -3,6 +3,7 @@ import { mountHeroScene } from './scene.js';
 import { initWelcome } from './welcome.js';
 import { buildCover, buildContent, editMedia, inferCategory } from './content.js';
 import { mountMarketNodes, unmountMarketNodes } from './nodes.js';
+import { mountShowcase, unmountShowcase } from './showcase.js';
 
 const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'سایر'];
 const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر'];
@@ -325,6 +326,10 @@ function renderHome() {
     <div class="panel-head"><h2>بازار هوشمند چه بخش‌هایی دارد؟</h2><button class="btn btn-quiet btn-small" type="button" data-action="voice-report">شنیدن گزارش صوتی</button></div>
     <p class="listing-description">خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست، تطبیق، اعلان فوری، ورود با ایمیل و رمز، کارمزد ۲٪ از هر طرف و دستورهای صوتی. هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل و اتصال به شبکه‌های اجتماعی.</p>
   </section>
+  <section class="showcase-3d">
+    <div class="showcase-head"><h2>کالا در دستِ سه‌بعدی</h2><p>مکعب را با انگشت یا نشانگر بچرخان؛ روی آن بزن تا معامله را ببینی.</p></div>
+    <div id="showcase3d"></div>
+  </section>
   <section class="match-preview">
     <div class="match-preview-top">
       <div><h2>تطبیق‌های پیشنهادی</h2><p>پیشنهادها با قواعد روشن (دسته‌بندی، شهر، مقدار، بودجه) ساخته می‌شوند.</p></div>
@@ -501,7 +506,12 @@ function render() {
     : errorBlock + renderers[state.view]();
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === state.view));
   paintChrome();
-  if (state.view === 'home') mountHeroScene();
+  if (state.view === 'home') {
+    mountHeroScene();
+    mountShowcase(state.listings, openDealForNode);
+  } else {
+    unmountShowcase();
+  }
   if (state.view === 'market') mountMarketNodes(listingsForView(), openDealForNode);
   else unmountMarketNodes();
   if (state.view === 'assistant') {
@@ -832,6 +842,21 @@ document.addEventListener('submit', async (event) => {
     event.preventDefault();
     askAssistant(document.getElementById('assistantInput')?.value || '');
   }
+});
+
+document.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse') return;
+  const card = event.target.closest('.listing-card');
+  if (!card) return;
+  const rect = card.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  card.style.transform = `perspective(720px) rotateY(${x * 5}deg) rotateX(${-y * 5}deg)`;
+});
+
+document.addEventListener('pointerout', (event) => {
+  const card = event.target.closest('.listing-card');
+  if (card) card.style.transform = '';
 });
 
 document.addEventListener('input', (event) => {
