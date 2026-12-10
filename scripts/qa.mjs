@@ -134,6 +134,8 @@ for (const policy of ['seller_reviews_insert_buyer', 'delivery_contacts_read', '
   if (trustText.includes(policy)) ok(`سیاست RLS ${policy} در مهاجرت هست`);
   else fail(`سیاست RLS ${policy} در مهاجرت نیست`);
 }
+if (/grant select on public\.seller_reviews to anon, authenticated/.test(trustText) && /grant select on public\.group_pledges to anon, authenticated/.test(trustText)) ok('خواندن امتیاز و رزرو برای میهمان آزاد و نوشتن فقط برای کاربر است');
+else fail('مجوز خواندن anon برای seller_reviews یا group_pledges کامل نیست');
 if (/revoke all on function public\.notify_seller_review\(\) from public, anon, authenticated/.test(trustText)
   && /revoke all on function public\.notify_group_pledge\(\) from public, anon, authenticated/.test(trustText)) ok('تابع‌های تریگر امتیاز و رزرو از اجرای مستقیم بسته‌اند');
 else fail('تابع‌های تریگر امتیاز و رزرو ایمن‌سازی نشده‌اند');

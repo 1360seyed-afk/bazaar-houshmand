@@ -87,7 +87,8 @@ create index if not exists group_pledges_listing_idx on public.group_pledges (li
 
 alter table public.group_pledges enable row level security;
 revoke all on public.group_pledges from anon;
-grant select, insert, update on public.group_pledges to authenticated;
+grant select on public.group_pledges to anon, authenticated;
+grant insert, update on public.group_pledges to authenticated;
 
 drop policy if exists group_pledges_read on public.group_pledges;
 create policy group_pledges_read on public.group_pledges
