@@ -113,7 +113,7 @@ async function build(host, controller, images, onPick) {
       const a = (i / 64) * Math.PI * 2;
       return new THREE.Vector3(3 * Math.cos(a), 1.15 * Math.sin(a), 0);
     });
-    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), 220, 0.08, 10, true);
+    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), 220, 0.05, 10, true);
     ring.add(new THREE.Mesh(tube, ringMaterial));
     return ring;
   });
