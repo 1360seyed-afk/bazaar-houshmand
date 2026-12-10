@@ -237,7 +237,7 @@ export function initWelcome({ openAccount } = {}) {
     if (openAccount) openAccount({ name: name || profileName, mode });
   }
 
-  async function askRole() {
+  async function askRole(shouldSpeak = true) {
     roleDone = false;
     setStatus('');
     title.textContent = 'بازار هوشمند، شفاف و بی‌واسطه';
@@ -247,7 +247,8 @@ export function initWelcome({ openAccount } = {}) {
         <button class="welcome-btn" type="button" data-role="seller">فروشنده هستم</button>
         <button class="welcome-btn welcome-btn-ghost" type="button" data-role-voice>با صدا بگو</button>
       </div>`);
-    speak('شما خریدار هستید یا فروشنده؟');
+    if (shouldSpeak) speak('شما خریدار هستید یا فروشنده؟');
+    await delay(900);
     const answer = await listen();
     chooseRole(parseRole(answer.text), answer.error);
   }
@@ -262,6 +263,7 @@ export function initWelcome({ openAccount } = {}) {
         <button class="welcome-btn welcome-btn-ghost" type="button" data-method="voice">با صدا</button>
       </div>`);
     speak('می‌خواهی ثبت‌نامت را به‌صورت صوتی تکمیل کنم یا ترجیح می‌دهی اطلاعاتت را متنی وارد کنی؟');
+    await delay(900);
     const answer = await listen();
     chooseMethod(parseMethod(answer.text), answer.error);
   }
@@ -275,6 +277,7 @@ export function initWelcome({ openAccount } = {}) {
         <button class="welcome-btn welcome-btn-ghost" type="button" data-name-skip>خودم می‌نویسم</button>
       </div>`);
     speak('نام یا نام کسب‌وکارت را بگو.');
+    await delay(900);
     const answer = await listen();
     if (answer.text) {
       profileName = answer.text;
@@ -338,18 +341,36 @@ export function initWelcome({ openAccount } = {}) {
     if (event.target.closest('[data-name-retry]')) { askName(); return; }
     if (event.target.closest('[data-name-skip]')) { finish({ mode: 'text' }); return; }
     if (event.target.closest('[data-finish]')) { finish({ mode: 'voice', name: profileName }); return; }
-    if (event.target.closest('[data-start]')) {
-      show('<p class="welcome-loading">بازار سنتی در حال تبدیل به بازار هوشمند است…</p>');
-      morphTarget = 1;
-      setStatus('');
-      title.textContent = 'بازار هوشمند، شفاف و بی‌واسطه';
-      note.textContent = 'اگر صدا پخش نشد، یعنی مرورگر اجازهٔ صدا یا میکروفن نداده؛ با دکمه‌ها ادامه بده.';
-      speak('به اپلیکیشن بازار هوشمند خوش آمدید. من دستیار صوتی اپلیکیشن هوشمند بازار هستم.');
-      delay(2400).then(askRole);
-    }
+    if (event.target.closest('[data-start]')) beginIntro();
   });
 
   skip.addEventListener('click', () => close());
+
+  let introStarted = false;
+
+  function beginIntro() {
+    if (introStarted || layer.hidden) return;
+    introStarted = true;
+    show('<p class="welcome-loading">بازار سنتی در حال تبدیل به بازار هوشمند است…</p>');
+    morphTarget = 1;
+    setStatus('');
+    title.textContent = 'بازار هوشمند، شفاف و بی‌واسطه';
+    note.textContent = 'اگر صدا پخش نشد، یعنی مرورگر اجازهٔ صدا یا میکروفن نداده؛ با دکمه‌ها ادامه بده.';
+    const greeting = speak('به اپلیکیشن بازار هوشمند خوش آمدید. من دستیار صوتی اپلیکیشن هوشمند بازار هستم. شما خریدار هستید یا فروشنده؟');
+    Promise.race([
+      Promise.all([greeting, delay(2600)]),
+      delay(12000)
+    ]).then(() => askRole(false));
+  }
+
+  const startOnFirstTouch = (event) => {
+    if (event.target.closest('#welcomeSkip')) return;
+    beginIntro();
+    window.removeEventListener('pointerdown', startOnFirstTouch, true);
+    window.removeEventListener('keydown', startOnFirstTouch, true);
+  };
+  window.addEventListener('pointerdown', startOnFirstTouch, true);
+  window.addEventListener('keydown', startOnFirstTouch, true);
 
   async function start() {
     layer.hidden = false;
@@ -361,7 +382,7 @@ export function initWelcome({ openAccount } = {}) {
     show(`<div class="welcome-choices">
         <button class="welcome-btn" type="button" data-start>شروع با صدا</button>
       </div>
-      <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'خوش‌آمدگویی حدود نیم دقیقه طول می‌کشد.'}</p>`);
+      <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'هر جای صفحه را لمس کن تا خوش‌آمد پخش شود؛ یا دکمهٔ «شروع با صدا» را بزن.'}</p>`);
   }
 
   start();
