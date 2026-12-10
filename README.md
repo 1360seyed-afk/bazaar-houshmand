@@ -49,6 +49,17 @@ scripts/qa.mjs          بررسی ساختار، ارجاع‌ها، نماها
 2. دو مقدار را در `js/config.js` بگذار.
 3. صفحه را باز کن؛ نوار بالای صفحه باید سبز شود.
 
+## انتشار عمومی با Netlify
+
+سایت بدون مرحلهٔ build است، پس در Netlify فقط مخزن را وصل کن:
+
+1. در [netlify.com](https://app.netlify.com) با GitHub وارد شو.
+2. **Add new site ← Import an existing project ← GitHub** و مخزن `bazaar-houshmand` را انتخاب کن.
+3. Build command را خالی بگذار و Publish directory را `.` بگذار (همین حالا در `netlify.toml` هم آمده).
+4. Deploy را بزن؛ لینک عمومی `*.netlify.app` ساخته می‌شود.
+
+بعد از انتشار، همان لینک را در Supabase ← Authentication ← URL Configuration به‌عنوان Site URL و Redirect URL بگذار تا لینک ایمیل تأیید هم کار کند.
+
 تا وقتی `js/config.js` خالی است، برنامه در **حالت نمایشی** کار می‌کند: همان رابط و همان منطق، اما داده‌ها فقط در حافظهٔ همان مرورگر می‌مانند و ورود واقعی نیست.
 
 ## کارمزد

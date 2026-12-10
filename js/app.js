@@ -2,6 +2,7 @@ import { api, mode, feeRate, feeBreakdown, computeMatches } from './api.js';
 import { mountHeroScene } from './scene.js';
 import { initWelcome } from './welcome.js';
 import { buildCover, buildContent, editMedia, inferCategory } from './content.js';
+import { mountMarketNodes, unmountMarketNodes } from './nodes.js';
 
 const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'سایر'];
 const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر'];
@@ -363,6 +364,10 @@ function listingResultsHtml() {
 
 function renderMarket() {
   return `${header('بازار کالا', 'کالاهای ثبت‌شده را جست‌وجو کن و اطلاعات مهم را پیش از معامله مقایسه کن.', '<button class="btn btn-primary" data-action="new-listing">＋ ثبت کالا</button>')}
+  <section class="market-3d">
+    <div class="market-3d-head"><h2>شبکهٔ سه‌بعدی کالاها</h2><p>هر کارت یک کالاست؛ روی کارت بزن تا معامله پیشنهاد شود.</p></div>
+    <div id="marketNodes"></div>
+  </section>
   <div class="toolbar">
     <label class="search-box">${iconSearch()}<input id="marketSearch" type="search" placeholder="جست‌وجوی کالا، محل یا فروشنده" value="${escapeHtml(state.marketSearch)}" aria-label="جست‌وجوی کالا"></label>
     <select class="select-control" id="sortListings" aria-label="مرتب‌سازی">
@@ -478,6 +483,14 @@ const renderers = {
   notifications: renderNotifications, account: renderAccount
 };
 
+function openDealForNode(item) {
+  if (mode === 'supabase' && item.ownerId && item.ownerId === state.user?.id) {
+    showToast('نمی‌توانی با خودت معامله ثبت کنی.');
+    return;
+  }
+  openDealModal({ listing: item });
+}
+
 function render() {
   if (!renderers[state.view]) state.view = 'home';
   const errorBlock = state.error
@@ -489,6 +502,8 @@ function render() {
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('active', el.dataset.view === state.view));
   paintChrome();
   if (state.view === 'home') mountHeroScene();
+  if (state.view === 'market') mountMarketNodes(listingsForView(), openDealForNode);
+  else unmountMarketNodes();
   if (state.view === 'assistant') {
     const box = document.getElementById('chatMessages');
     if (box) box.scrollTop = box.scrollHeight;
@@ -517,6 +532,20 @@ async function refresh() {
     state.loading = false;
     render();
   }
+}
+
+function openDealFromNode(listing) {
+  if (!listing) return;
+  if (!state.user) {
+    showToast('برای ثبت معامله اول وارد حساب شو.');
+    setView('account');
+    return;
+  }
+  if (mode === 'supabase' && listing.ownerId && listing.ownerId === state.user.id) {
+    showToast('نمی‌توانی با خودت معامله ثبت کنی.');
+    return;
+  }
+  openDealModal({ listing });
 }
 
 /* ---------- مودال‌ها ---------- */
@@ -810,6 +839,7 @@ document.addEventListener('input', (event) => {
     state.marketSearch = event.target.value;
     const results = document.getElementById('listingResults');
     if (results) results.innerHTML = listingResultsHtml();
+    if (state.view === 'market') mountMarketNodes(listingsForView(), openDealForNode);
     return;
   }
   if (event.target.id === 'dealQuantity' || event.target.id === 'dealPrice') {

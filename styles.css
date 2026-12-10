@@ -144,6 +144,24 @@ svg{display:block}
 .tag{background:#f2f6f4;border-radius:99px;padding:2px 8px;font-size:9.5px;color:#556661}
 .verified{background:var(--mint);color:var(--green-dark);border-radius:99px;padding:2px 8px;font-size:9.5px;font-weight:700}
 
+/* شبکهٔ سه‌بعدی کالاها */
+.market-3d{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px;box-shadow:var(--shadow)}
+.market-3d-head{margin-bottom:11px}
+.market-3d-head h2{margin:0;font-size:14px}
+.market-3d-head p{margin:2px 0 0;font-size:10.5px;color:var(--muted)}
+.node-stage{position:relative;width:100%;height:220px;border-radius:16px;background:linear-gradient(140deg,#0f5c4d,#1c9a7e);overflow:hidden}
+.node-stage canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+.node-hits{position:absolute;inset:0;z-index:2;display:grid;grid-template-columns:0.75fr 1.5fr 0.75fr;align-items:stretch;direction:ltr}
+.node-hits button{border:0;background:none;padding:0}
+.node-hits button:focus,.node-hits button:focus-visible{outline:0!important}
+.node-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.node-arrow{width:36px;height:36px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--green-dark);font-size:18px;line-height:1;flex:none;display:grid;place-items:center}
+.node-arrow:hover{background:var(--mint)}
+.node-caption{flex:1;min-width:0;text-align:center;display:grid;gap:1px}
+.node-caption strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node-caption span{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node-deal{margin-top:10px;width:100%;justify-content:center}
+
 /* درخواست‌ها */
 .request-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:15px}
 .request-card h3{margin:0 0 4px;font-size:13px}
@@ -322,6 +340,7 @@ textarea.form-control{height:auto;padding:10px 12px;min-height:74px;resize:verti
   .form-control,.search-box input,.chat-form input,.select-control{font-size:16px}
   .assistant-shell{min-height:380px}
   .toast{bottom:78px}
+  .node-stage{height:150px}
 }
 
 @media(prefers-reduced-motion:reduce){
