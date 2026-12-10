@@ -35,6 +35,9 @@ export function scoreMatch(listing, req) {
   if (rq > 0 && lq >= rq) { score += 10; reasons.push('موجودی کافی'); }
   else if (rq > 0 && lq >= rq * 0.7) { score += 5; reasons.push('موجودی نزدیک به مقدار درخواستی'); }
   if (req.budget == null || Number(listing.price) <= Number(req.budget)) { score += 5; reasons.push('قیمت در محدودهٔ بودجهٔ ثبت‌شده'); }
+  if (listing.sellerType === 'producer') { score += 4; reasons.push('خرید مستقیم از تولیدکننده، بدون واسطه'); }
+  if (listing.saleKind === 'surplus') { score += 4; reasons.push('عرضهٔ مازاد/فوری؛ سریع‌تر از زنجیرهٔ واسطه'); }
+  if (listing.minOrder && Number(listing.minOrder) <= rq) { score += 3; reasons.push('حداقل سفارش پوشش داده می‌شود'); }
   return { score: Math.min(score, 99), reasons };
 }
 
@@ -55,7 +58,7 @@ export function computeMatches(listings, requests) {
 const demoSeed = {
   listings: [
     { id: 'l1', photo: 'assets/cartons.jpg', title: 'کارتن سه‌لایه، سایز متوسط', category: 'بسته‌بندی', quantity: 2000, unit: 'عدد', price: 8500, city: 'باغ ملک', ownerName: 'تأمین بسته‌بندی آریا', description: 'مناسب بسته‌بندی فروشگاهی؛ تحویل از انبار باغ ملک.', createdAt: new Date().toISOString() },
-    { id: 'l2', photo: 'assets/dates.jpg', title: 'خرمای کبکاب درجه یک', category: 'مواد غذایی', quantity: 500, unit: 'کیلوگرم', price: 145000, city: 'مبارکه', ownerName: 'نخلستان جنوب', description: 'محصول امسال، بسته‌بندی عمده؛ امکان ارسال باربری.', createdAt: new Date().toISOString() },
+    { id: 'l2', photo: 'assets/dates.jpg', title: 'خرمای کبکاب درجه یک', category: 'مواد غذایی', quantity: 500, unit: 'کیلوگرم', price: 145000, city: 'مبارکه', ownerName: 'نخلستان جنوب', description: 'محصول امسال، بسته‌بندی عمده؛ امکان ارسال باربری.', saleKind: 'surplus', sellerType: 'producer', minOrder: 10, delivery: 'local', expiresAt: new Date(Date.now() + 3 * 86400000).toISOString(), createdAt: new Date().toISOString() },
     { id: 'l3', photo: 'assets/chair.jpg', title: 'صندلی اداری مدل کارا', category: 'تجهیزات', quantity: 24, unit: 'عدد', price: 3250000, city: 'باغ ملک', ownerName: 'تجهیزات اداری نوین', description: 'مناسب دفتر کار؛ رنگ مشکی، آماده تحویل.', createdAt: new Date().toISOString() },
     { id: 'l4', photo: 'assets/cups.png', title: 'ظرف یک‌بارمصرف گیاهی', category: 'بسته‌بندی', quantity: 1200, unit: 'بسته', price: 68000, city: 'مبارکه', ownerName: 'سبزپک', description: 'بسته‌های ۵۰ عددی؛ مناسب کافه و رستوران.', createdAt: new Date().toISOString() }
   ],
@@ -124,6 +127,10 @@ const demoApi = {
       id: uid('l'), title: input.title, category: input.category, quantity: Number(input.quantity),
       unit: input.unit, price: Number(input.price), city: input.city, description: input.description || '',
       cover: input.cover || '', photo: input.photo || '',
+      saleKind: input.saleKind || 'normal', sellerType: input.sellerType || 'individual',
+      minOrder: input.minOrder ? Number(input.minOrder) : null,
+      availableFrom: input.availableFrom || null, expiresAt: input.expiresAt || null,
+      delivery: input.delivery || 'both',
       features: Array.isArray(input.features) ? input.features : [],
       contentText: input.contentText || '', sample: Boolean(input.sample),
       ownerName: demoUser()?.name || 'کاربر نمایشی', createdAt: new Date().toISOString()
@@ -139,6 +146,7 @@ const demoApi = {
     const row = {
       id: uid('r'), title: input.title, category: input.category, quantity: Number(input.quantity),
       unit: input.unit, budget: Number(input.budget), city: input.city, description: input.description || '',
+      neededBy: input.neededBy || null,
       buyerName: demoUser()?.name || 'کاربر نمایشی', createdAt: new Date().toISOString()
     };
     db.requests.unshift(row);
@@ -178,12 +186,17 @@ const mapListing = (row) => ({
   price: Number(row.price), city: row.city, description: row.description || '', ownerId: row.owner_id,
   ownerName: row.owner_name || 'کاربر بازار', createdAt: row.created_at,
   cover: row.cover || '', photo: row.photo || '',
+  saleKind: row.sale_kind || 'normal', sellerType: row.seller_type || 'individual',
+  minOrder: row.min_order == null ? null : Number(row.min_order),
+  availableFrom: row.available_from || null, expiresAt: row.expires_at || null,
+  delivery: row.delivery || 'both',
   features: Array.isArray(row.features) ? row.features : [],
   contentText: row.content || '', sample: row.sample === true
 });
 const mapRequest = (row) => ({
   id: row.id, title: row.title, category: row.category, quantity: Number(row.quantity), unit: row.unit,
   budget: row.max_budget == null ? null : Number(row.max_budget), city: row.city, buyerId: row.buyer_id,
+  neededBy: row.needed_by || null,
   description: row.description || '', buyerName: row.buyer_name || 'کاربر بازار', createdAt: row.created_at
 });
 const mapNotification = (row) => ({ id: row.id, text: row.text, read: row.read, createdAt: row.created_at });
@@ -274,6 +287,10 @@ const supabaseApi = {
       title: input.title, category: input.category, quantity: Number(input.quantity),
       unit: input.unit, price: Number(input.price), city: input.city, description: input.description || '',
       cover: input.cover || '', photo: input.photo || '',
+      sale_kind: input.saleKind || 'normal', seller_type: input.sellerType || 'individual',
+      min_order: input.minOrder ? Number(input.minOrder) : null,
+      available_from: input.availableFrom || null, expires_at: input.expiresAt || null,
+      delivery: input.delivery || 'both',
       features: Array.isArray(input.features) ? input.features : [],
       content: input.contentText || ''
     }).select().single();
@@ -288,7 +305,8 @@ const supabaseApi = {
       buyer_id: user.id,
       buyer_name: user.name,
       title: input.title, category: input.category, quantity: Number(input.quantity),
-      unit: input.unit, max_budget: Number(input.budget), city: input.city, description: input.description || ''
+      unit: input.unit, max_budget: Number(input.budget), city: input.city, description: input.description || '',
+      needed_by: input.neededBy || null
     }).select().single();
     if (error) fail(error);
     return mapRequest(data);

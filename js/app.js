@@ -5,8 +5,18 @@ import { buildCover, buildContent, editMedia, inferCategory } from './content.js
 import { mountMarketNodes, unmountMarketNodes } from './nodes.js';
 import { mountShowcase, unmountShowcase, viewColor } from './showcase.js';
 
-const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'سایر'];
-const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر'];
+const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'خدمات و کار محلی', 'سایر'];
+const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر', 'ساعت', 'نفر', 'روز'];
+const SALE_KIND_LABEL = { surplus: 'فروش فوری محصول مازاد', preharvest: 'پیش‌فروش برداشت آینده' };
+const SELLER_TYPE_LABEL = { producer: 'مستقیم از تولیدکننده', business: 'کسب‌وکار', shop: 'فروشگاه', individual: '' };
+const DELIVERY_LABEL = { pickup: 'تحویل حضوری', local: 'تحویل محلی', shipping: 'ارسال باربری', both: 'حضوری یا ارسال' };
+const MARKET_MODES = [
+  { id: 'all', label: 'همهٔ عرضه‌ها' },
+  { id: 'surplus', label: 'فروش فوری و مازاد' },
+  { id: 'preharvest', label: 'پیش‌فروش برداشت' },
+  { id: 'producer', label: 'مستقیم از تولیدکننده' },
+  { id: 'service', label: 'خدمات محلی' }
+];
 const CHAT_KEY = 'bazaar-houshmand-chat';
 
 const state = {
@@ -21,6 +31,8 @@ const state = {
   chat: [],
   marketSearch: '',
   category: 'همه',
+  marketMode: 'all',
+  cityFilter: 'همه',
   sort: 'new'
 };
 
@@ -43,6 +55,51 @@ function toFaDigits(text) {
   return String(text).replace(/\d[\d,]*\d|\d/g, (m) => faNumber(m.replace(/,/g, '')));
 }
 
+/* --- MVP نجات محصول و حذف واسطه: مهلت، پیش‌فروش و خرید مستقیم --- */
+function daysLeft(iso) {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime() - Date.now();
+  if (Number.isNaN(ms)) return null;
+  return Math.ceil(ms / 86400000);
+}
+function dateFa(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('fa-IR', { day: 'numeric', month: 'long' }).format(d);
+}
+function itemBadges(item) {
+  const badges = [];
+  if (item.saleKind === 'surplus') {
+    const left = daysLeft(item.expiresAt);
+    badges.push(`<span class="offer-badge urgent">فوری و مازاد${left != null ? ` · ${left >= 0 ? `${faNumber(left)} روز فرصت` : 'مهلت گذشته'}` : ''}</span>`);
+  }
+  if (item.saleKind === 'preharvest') badges.push(`<span class="offer-badge pre">پیش‌فروش${item.availableFrom ? ` · آماده از ${escapeHtml(dateFa(item.availableFrom))}` : ''}</span>`);
+  if (item.sellerType === 'producer') badges.push('<span class="offer-badge producer">مستقیم از تولیدکننده · بی‌واسطه</span>');
+  return badges.join('');
+}
+function offerMeta(item) {
+  const parts = [];
+  if (item.minOrder) parts.push(`حداقل سفارش ${faNumber(item.minOrder)} ${escapeHtml(item.unit)}`);
+  if (DELIVERY_LABEL[item.delivery]) parts.push(DELIVERY_LABEL[item.delivery]);
+  if (item.saleKind === 'preharvest' && item.availableFrom) parts.push(`برداشت از ${escapeHtml(dateFa(item.availableFrom))}`);
+  if (item.saleKind === 'surplus' && item.expiresAt) parts.push(`مهلت فروش تا ${escapeHtml(dateFa(item.expiresAt))}`);
+  return parts;
+}
+function requestDeadline(req) {
+  const left = daysLeft(req.neededBy);
+  if (left == null) return '';
+  if (left < 0) return '<span class="offer-badge urgent">مهلت نیاز گذشته</span>';
+  if (left <= 3) return `<span class="offer-badge urgent">نیاز فوری · ${faNumber(left)} روز مانده</span>`;
+  return `<span class="offer-badge pre">مهلت نیاز تا ${escapeHtml(dateFa(req.neededBy))}</span>`;
+}
+function goMarketMode(modeId) {
+  clearToast();
+  state.marketMode = modeId;
+  state.view = 'market';
+  location.hash = 'market';
+  render();
+}
+
 function platformReport() {
   const listings = state.listings.length;
   const requests = state.requests.length;
@@ -51,7 +108,7 @@ function platformReport() {
   const who = state.user?.name ? `${state.user.name} عزیز، ` : '';
   return `${who}بازار هوشمند این بخش‌ها را دارد: خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. `
     + `همین حالا ${faNumber(listings)} کالا و ${faNumber(requests)} درخواست خرید روی سرور است، ${faNumber(matches)} تطبیق پیشنهادی ساخته شده و ${faNumber(samples)} کالا هم نمونهٔ نمایشی است. `
-    + 'نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست خرید، تطبیق بر اساس دسته‌بندی، شهر، مقدار و بودجه، اعلان فوری، ورود با ایمیل و رمز، کارمزد دو درصد از هر طرف، و دستورهای صوتی. '
+    + 'نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست خرید، تطبیق بر اساس دسته‌بندی، شهر، مقدار و بودجه، اعلان فوری، ورود با ایمیل و رمز، کارمزد دو درصد از هر طرف، فروش فوری محصول مازاد با مهلت فروش، پیش‌فروش برداشت آینده، خرید مستقیم از تولیدکننده بدون واسطه، خدمات محلی و دستورهای صوتی. '
     + 'هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل، و اتصال به اینستاگرام و واتس‌اپ و تلگرام و لینکدین و یوتیوب.';
 }
 
@@ -61,8 +118,15 @@ function speakPlatformReport() {
 }
 
 let toastTimer;
+function clearToast() {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  clearTimeout(toastTimer);
+  el.classList.remove('show');
+}
 function showToast(text) {
   const el = document.getElementById('toast');
+  if (!el) return;
   el.textContent = text;
   el.classList.add('show');
   clearTimeout(toastTimer);
@@ -86,6 +150,10 @@ let recognizer = null;
 let listening = false;
 
 const VOICE_COMMANDS = [
+  { match: ['فروش فوری', 'محصول مازاد', 'مازاد', 'نجات محصول'], run: () => goMarketMode('surplus'), say: 'فروش فوری و محصولات مازاد را نشان می‌دهم.' },
+  { match: ['پیش فروش', 'پیش‌فروش', 'برداشت آینده'], run: () => goMarketMode('preharvest'), say: 'پیش‌فروش برداشت‌های آینده باز شد.' },
+  { match: ['تولیدکننده', 'بی واسطه', 'بی‌واسطه', 'مستقیم'], run: () => goMarketMode('producer'), say: 'عرضهٔ مستقیم از تولیدکننده‌ها باز شد.' },
+  { match: ['خدمات محلی', 'خدمات', 'کارگر', 'تعمیرکار', 'حمل بار'], run: () => goMarketMode('service'), say: 'خدمات و کار محلی باز شد.' },
   { match: ['گزارش', 'چه بخش', 'ام وی پی', 'چی داره'], run: () => speakPlatformReport(), say: 'گزارش صوتی بازار هوشمند را پخش می‌کنم.' },
   { match: ['ثبت کالا', 'کالای جدید', 'کالای قابل فروش'], run: () => openEntryModal('listing'), say: 'فرم ثبت کالا باز شد.' },
   { match: ['ثبت درخواست', 'درخواست جدید'], run: () => openEntryModal('request'), say: 'فرم ثبت درخواست خرید باز شد.' },
@@ -133,6 +201,25 @@ function runVoiceCommand(text) {
   hit.run();
   showToast(hit.say);
   speak(hit.say);
+}
+
+function dedupeChatHistory(entries) {
+  if (!Array.isArray(entries)) return [];
+  const clean = [];
+  for (let i = 0; i < entries.length; i += 1) {
+    const message = entries[i];
+    const next = entries[i + 1];
+    const previousQuestion = clean[clean.length - 2];
+    const previousAnswer = clean[clean.length - 1];
+    if (message?.role === 'user' && next?.role === 'ai'
+      && previousQuestion?.role === 'user' && previousAnswer?.role === 'ai'
+      && message.text === previousQuestion.text && next.text === previousAnswer.text) {
+      i += 1;
+      continue;
+    }
+    if (message && ['user', 'ai'].includes(message.role) && typeof message.text === 'string') clean.push(message);
+  }
+  return clean.slice(-40);
 }
 
 function askAssistant(question) {
@@ -233,7 +320,8 @@ function header(title, subtitle, button = '') {
 function itemCard(item) {
   const generated = buildContent(item);
   const cover = item.photo || item.cover || buildCover(item, true);
-  const subtitle = item.contentText ? item.contentText.slice(0, 120) : generated.subtitle;
+  const sourceText = item.contentText || generated.subtitle;
+  const subtitle = sourceText.length > 120 ? `${sourceText.slice(0, 120).trimEnd()}…` : sourceText;
   const features = (item.features?.length ? item.features : generated.features).slice(0, 2);
   return `<article class="listing-card">
     <div class="listing-main">
@@ -245,6 +333,7 @@ function itemCard(item) {
         <div>
           <h3 class="listing-title">${escapeHtml(item.title)}</h3>
           <p class="listing-description">${escapeHtml(subtitle)}</p>
+          ${itemBadges(item)}
           <div class="feature-chips">${features.map((feature) => `<span class="feature-chip">${escapeHtml(feature)}</span>`).join('')}</div>
         </div>
       </div>
@@ -256,6 +345,7 @@ function itemCard(item) {
         <span>${faNumber(item.quantity)} ${escapeHtml(item.unit)}</span>
         <span class="tag">${escapeHtml(item.category)}</span>
         <span class="tag">${escapeHtml(item.ownerName)}</span>
+        ${offerMeta(item).map((part) => `<span class="tag tag-offer">${part}</span>`).join('')}
       </div>
       <button class="btn btn-light btn-small" data-action="deal" data-listing="${escapeHtml(item.id)}">ثبت معامله</button>
     </div>
@@ -271,6 +361,7 @@ function requestCard(req) {
       <span class="request-detail">${faNumber(req.quantity)} ${escapeHtml(req.unit)}</span>
       <span class="request-detail">بودجه تا ${faNumber(req.budget)} تومان / ${escapeHtml(req.unit)}</span>
       <span class="request-detail">${escapeHtml(req.city)}</span>
+      ${requestDeadline(req)}
     </div>
     <div class="listing-meta">
       <span class="meta-line">خریدار: ${escapeHtml(req.buyerName)}</span>
@@ -312,16 +403,25 @@ function viewRow(item, tag, title, text, flip) {
 function renderHome() {
   const matches = computeMatches(state.listings, state.requests).slice(0, 2);
   const recent = state.listings.slice(0, 3);
+  const urgentOffers = state.listings
+    .filter((x) => x.saleKind === 'surplus' || x.saleKind === 'preharvest' || x.sellerType === 'producer')
+    .sort((a, b) => (daysLeft(a.expiresAt) ?? 999) - (daysLeft(b.expiresAt) ?? 999))
+    .slice(0, 4);
+  const urgentPanel = `<section class="panel urgent-panel">
+      <div class="panel-head"><div><h2>نجات محصول و خرید مستقیم از تولیدکننده</h2><p class="listing-description">محصول مازاد با مهلت فروش، پیش‌فروش برداشت و عرضهٔ بی‌واسطهٔ تولیدکننده‌ها؛ قبل از آنکه محصول هدر برود یا چند واسطه قیمتش را بالا ببرد.</p></div><button class="btn btn-quiet btn-small" type="button" data-mode-go="surplus">همهٔ فروش فوری ←</button></div>
+      <div class="listing-stack">${urgentOffers.length ? urgentOffers.map(itemCard).join('') : '<div class="empty-state"><strong>هنوز عرضهٔ فوری یا تولیدکننده‌ای ثبت نشده</strong>اولین محصول مازاد یا برداشتت را با نوع عرضهٔ «فروش فوری» یا «پیش‌فروش» ثبت کن تا اینجا دیده شود.</div>'}</div>
+    </section>`;
   return `<section class="home-hero">
     <div class="home-kicker">bazare hooshmand · خرید و فروش محلی</div>
     <h1>بازار هوشمند، شفاف و بی‌واسطه</h1>
-    <p>کالا و نیازت را ثبت کن؛ عکس واقعی، قیمت و گزینه‌های مرتبط را یک‌جا ببین.</p>
+    <p>محصول مازاد و برداشتت را قبل از هدررفت، مستقیم و با قیمت شفاف بفروش؛ خریدار هم بدون واسطهٔ گران از تولیدکنندهٔ محلی می‌خرد.</p>
     <div class="home-actions">
       <button class="btn btn-primary" data-action="new-listing">＋ ثبت کالای قابل فروش</button>
       <button class="btn btn-light" data-action="new-request">ثبت درخواست خرید</button>
     </div>
     <div class="home-3d" id="home3d" aria-label="کالاهای بازار در مدار سه‌بعدی"></div>
   </section>
+  ${urgentPanel}
   ${viewRow(state.listings[0], 'فروشنده', 'کالای خودت را ثبت کن', 'عکس واقعی کالا را بگذار؛ محتوا، ویژگی‌ها و قیمت را بازار برایت می‌سازد. هر معامله با کارمزد ۲٪ از هر طرف انجام می‌شود.', false)}
   ${viewRow(state.listings[1] || state.listings[0], 'خریدار', 'نیازت را ثبت کن', 'درخواست خرید بده تا فروشندهٔ متناسب را ببینی. تطبیق بر اساس دسته، شهر، مقدار و بودجه است.', true)}
   <section class="stats">
@@ -355,11 +455,23 @@ function renderHome() {
 
 function listingsForView() {
   const search = state.marketSearch.toLowerCase();
+  const modeOk = (x) => {
+    if (state.marketMode === 'surplus') return x.saleKind === 'surplus';
+    if (state.marketMode === 'preharvest') return x.saleKind === 'preharvest';
+    if (state.marketMode === 'producer') return x.sellerType === 'producer';
+    if (state.marketMode === 'service') return x.category === 'خدمات و کار محلی';
+    return true;
+  };
   let items = state.listings
     .filter((x) => state.category === 'همه' || x.category === state.category)
+    .filter((x) => state.cityFilter === 'همه' || x.city === state.cityFilter)
+    .filter(modeOk)
     .filter((x) => `${x.title} ${x.category} ${x.city} ${x.ownerName}`.toLowerCase().includes(search));
   if (state.sort === 'price-up') items = [...items].sort((a, b) => a.price - b.price);
   if (state.sort === 'price-down') items = [...items].sort((a, b) => b.price - a.price);
+  if (state.sort === 'urgent') items = [...items].sort((a, b) => (daysLeft(a.expiresAt) ?? 999) - (daysLeft(b.expiresAt) ?? 999));
+  if (state.sort === 'producer') items = [...items].sort((a, b) => ((b.sellerType === 'producer') - (a.sellerType === 'producer')) || a.price - b.price);
+  if (state.sort === 'near' && state.cityFilter !== 'همه') items = [...items].sort((a, b) => a.price - b.price);
   return items;
 }
 
@@ -371,15 +483,23 @@ function listingResultsHtml() {
 }
 
 function renderMarket() {
+  const cities = [...new Set(state.listings.map((x) => x.city).filter(Boolean))];
   return `${header('بازار کالا', 'کالاهای ثبت‌شده را جست‌وجو کن و اطلاعات مهم را پیش از معامله مقایسه کن.', '<button class="btn btn-primary" data-action="new-listing">＋ ثبت کالا</button>')}
   <section class="market-3d">
     <div class="market-3d-head"><h2>شبکهٔ سه‌بعدی کالاها</h2><p>هر کارت یک کالاست؛ روی کارت بزن تا معامله پیشنهاد شود.</p></div>
     <div id="marketNodes"></div>
   </section>
+  <div class="category-row mode-row" role="group" aria-label="نوع عرضه">${MARKET_MODES.map((m) => `<button class="category-chip mode-chip${state.marketMode === m.id ? ' active' : ''}" type="button" data-mode="${m.id}">${escapeHtml(m.label)}</button>`).join('')}</div>
   <div class="toolbar">
     <label class="search-box">${iconSearch()}<input id="marketSearch" type="search" placeholder="جست‌وجوی کالا، محل یا فروشنده" value="${escapeHtml(state.marketSearch)}" aria-label="جست‌وجوی کالا"></label>
+    <select class="select-control" id="cityFilter" aria-label="فیلتر شهر">
+      <option value="همه"${state.cityFilter === 'همه' ? ' selected' : ''}>همهٔ شهرها و روستاها</option>
+      ${cities.map((c) => `<option value="${escapeHtml(c)}"${state.cityFilter === c ? ' selected' : ''}>شهر: ${escapeHtml(c)}</option>`).join('')}
+    </select>
     <select class="select-control" id="sortListings" aria-label="مرتب‌سازی">
       <option value="new"${state.sort === 'new' ? ' selected' : ''}>جدیدترین</option>
+      <option value="urgent"${state.sort === 'urgent' ? ' selected' : ''}>مهلت‌دار اول</option>
+      <option value="producer"${state.sort === 'producer' ? ' selected' : ''}>تولیدکننده و قیمت</option>
       <option value="price-up"${state.sort === 'price-up' ? ' selected' : ''}>قیمت: کم به زیاد</option>
       <option value="price-down"${state.sort === 'price-down' ? ' selected' : ''}>قیمت: زیاد به کم</option>
     </select>
@@ -390,8 +510,9 @@ function renderMarket() {
 }
 
 function renderRequests() {
+  const requests = [...state.requests].sort((a, b) => (daysLeft(a.neededBy) ?? 999999) - (daysLeft(b.neededBy) ?? 999999));
   return `${header('درخواست‌های خرید', 'نیازهای ثبت‌شده را ببین و اگر کالای متناسب داری، پیشنهاد معامله بده.', '<button class="btn btn-primary" data-action="new-request">＋ ثبت درخواست</button>')}
-  <div class="listing-stack">${state.requests.length ? state.requests.map(requestCard).join('') : '<div class="empty-state"><strong>درخواستی ثبت نشده</strong>اولین درخواست خرید را ثبت کن تا فروشندگان آن را ببینند.</div>'}</div>
+  <div class="listing-stack">${requests.length ? requests.map(requestCard).join('') : '<div class="empty-state"><strong>درخواستی ثبت نشده</strong>اولین درخواست خرید را ثبت کن تا فروشندگان آن را ببینند.</div>'}</div>
   ${legalNote()}`;
 }
 
@@ -535,6 +656,7 @@ function render() {
 }
 
 function setView(view) {
+  clearToast();
   state.view = view;
   location.hash = view;
   render();
@@ -591,14 +713,21 @@ function openEntryModal(type) {
     </div>
     <form id="entryForm" data-type="${type}">
       <div class="form-grid">
-        <div class="form-field full"><label for="entryTitle">${listing ? 'نام کالا' : 'چه کالایی نیاز داری؟'}</label><input class="form-control" id="entryTitle" name="title" required maxlength="90" placeholder="مثلاً کارتن سه‌لایه سایز متوسط"></div>
+        <div class="form-field full"><label for="entryTitle">${listing ? 'نام کالا' : 'چه کالایی نیاز داری؟'}</label><input class="form-control" id="entryTitle" name="title" required maxlength="90" placeholder="مثلاً کارتن سه‌لایه سایز متوسط"><small class="field-hint" id="entryTitleHint" hidden>برای پیش‌نمایش، اول نام کالا را وارد کن.</small></div>
         <div class="form-field"><label for="entryCategory">دسته‌بندی</label><select class="form-control" id="entryCategory" name="category" required>${CATEGORIES.map((c) => `<option>${escapeHtml(c)}</option>`).join('')}</select></div>
         <div class="form-field"><label for="entryCity">محل (روستا یا شهر)</label><input class="form-control" id="entryCity" name="city" required maxlength="40" value="باغ ملک" placeholder="مثلاً باغ ملک"></div>
         <div class="form-field"><label for="entryQuantity">${listing ? 'موجودی' : 'مقدار مورد نیاز'}</label><input class="form-control" id="entryQuantity" name="quantity" type="number" min="1" step="1" required placeholder="مثلاً ۱۰۰"></div>
         <div class="form-field"><label for="entryUnit">واحد</label><select class="form-control" id="entryUnit" name="unit">${UNITS.map((u) => `<option>${escapeHtml(u)}</option>`).join('')}</select></div>
         <div class="form-field full"><label for="entryPrice">${listing ? 'قیمت پیشنهادی به تومان (برای هر واحد)' : 'حداکثر بودجه به تومان (برای هر واحد)'}</label><input class="form-control" id="entryPrice" name="price" type="number" min="0" step="any" required placeholder="مثلاً ۱۰۰۰۰۰"></div>
         <div class="form-field full"><label for="entryDescription">توضیح</label><textarea class="form-control" id="entryDescription" name="description" maxlength="400" placeholder="شرایط تحویل، کیفیت، حداقل سفارش…"></textarea></div>
-        ${listing ? `<div class="form-field full"><label>عکس یا فیلم کالا (اختیاری)</label><label class="file-drop" for="entryMedia">انتخاب عکس یا فیلم از گالری</label><input class="file-input" id="entryMedia" name="media" type="file" accept="image/*,video/*" hidden><small class="field-hint">عکس تا ۱۰۰۰ پیکسل ویرایش می‌شود؛ از فیلم، پوستر ساخته می‌شود.</small></div>
+        ${listing ? '' : '<div class="form-field"><label for="entryNeededBy">تا چه تاریخی نیاز داری؟ (فوری‌ها اول دیده می‌شوند)</label><input class="form-control" id="entryNeededBy" name="neededBy" type="date"></div>'}
+        ${listing ? `<div class="form-field"><label for="entrySaleKind">نوع عرضه</label><select class="form-control" id="entrySaleKind" name="saleKind"><option value="normal">عرضهٔ عادی</option><option value="surplus">فروش فوری محصول مازاد (مهلت‌دار)</option><option value="preharvest">پیش‌فروش برداشت آینده</option></select><small class="field-hint" id="entrySaleHint">عرضهٔ مازاد یا برداشت آینده را انتخاب کن تا اطلاعات مربوط به تاریخ نمایش داده شود.</small></div>
+        <div class="form-field"><label for="entrySellerType">تو کی هستی؟</label><select class="form-control" id="entrySellerType" name="sellerType"><option value="producer">تولیدکننده / کشاورز (خرید مستقیم)</option><option value="business">کسب‌وکار</option><option value="shop">فروشگاه</option><option value="individual">فرد</option></select></div>
+        <div class="form-field"><label for="entryMinOrder">حداقل سفارش (اختیاری)</label><input class="form-control" id="entryMinOrder" name="minOrder" type="number" min="1" step="any" placeholder="مثلاً ۱۰"></div>
+        <div class="form-field"><label for="entryDelivery">نحوهٔ تحویل</label><select class="form-control" id="entryDelivery" name="delivery"><option value="both">حضوری در محل یا ارسال</option><option value="pickup">فقط تحویل حضوری</option><option value="local">تحویل محلی در شهر</option><option value="shipping">ارسال باربری</option></select></div>
+        <div class="form-field" data-offer-field="availableFrom" hidden><label for="entryAvailableFrom">تاریخ آماده‌سازی / برداشت</label><input class="form-control" id="entryAvailableFrom" name="availableFrom" type="date"><small class="field-hint">تاریخ را از انتخاب‌گر گوشی یا مرورگر انتخاب کن.</small></div>
+        <div class="form-field" data-offer-field="expiresAt" hidden><label for="entryExpiresAt">مهلت فروش محصول مازاد</label><input class="form-control" id="entryExpiresAt" name="expiresAt" type="date"><small class="field-hint">تاریخ را از انتخاب‌گر گوشی یا مرورگر انتخاب کن.</small></div>
+        <div class="form-field full"><label>عکس یا فیلم کالا (اختیاری)</label><label class="file-drop" for="entryMedia">انتخاب عکس یا فیلم از گالری</label><input class="file-input" id="entryMedia" name="media" type="file" accept="image/*,video/*" hidden><small class="field-hint">عکس تا ۱۰۰۰ پیکسل ویرایش می‌شود؛ از فیلم، پوستر ساخته می‌شود.</small></div>
         <div class="form-field full"><label class="check-row"><input type="checkbox" id="entryAuto" name="auto" checked> محتوا، ویژگی‌ها و تصویر خودکار ساخته شود</label></div>
         <div class="form-field full entry-preview" id="entryPreview" hidden></div>` : ''}
       </div>
@@ -651,6 +780,20 @@ function updateDealFees(form) {
 /* ---------- دستیار محلی ---------- */
 
 function assistantAnswer(question) {
+  const q = String(question || '');
+  const special = (label, test, empty) => {
+    const found = state.listings.filter(test).slice(0, 3);
+    if (!found.length) return empty;
+    return `${label}:\n${found.map((x) => `• ${x.title} — ${faNumber(x.quantity)} ${x.unit}، ${faNumber(x.price)} تومان برای هر ${x.unit}، ${x.city}${x.sellerType === 'producer' ? ' (مستقیم از تولیدکننده)' : ''}`).join('\n')}\n\nقیمت و موجودی را پیش از معامله با فروشنده تأیید کن.`;
+  };
+  if (/فوری|مازاد|نجات محصول|هدر/.test(q)) return special('عرضه‌های فوری و مازاد', (x) => x.saleKind === 'surplus', 'فعلاً عرضهٔ فوری/مازادی ثبت نشده؛ خودت با نوع عرضهٔ «فروش فوری محصول مازاد» و مهلت فروش ثبتش کن.');
+  if (/پیش\s*فروش|برداشت آینده|روی درخت|روی زمین/.test(q)) return special('پیش‌فروش برداشت', (x) => x.saleKind === 'preharvest', 'فعلاً پیش‌فروش برداشتی ثبت نشده؛ محصول روی درخت/مزرعه را با نوع عرضهٔ «پیش‌فروش برداشت آینده» ثبت کن.');
+  if (/تولیدکننده|بی\s*واسطه|مستقیم|کشاورز/.test(q)) return special('خرید مستقیم از تولیدکننده، بدون واسطه', (x) => x.sellerType === 'producer', 'فعلاً عرضهٔ مستقیمی از تولیدکننده ثبت نشده است.');
+  if (/خدمات|تعمیرکار|کارگر|حمل بار|کار محلی/.test(q)) return special('خدمات و کار محلی', (x) => x.category === 'خدمات و کار محلی', 'فعلاً خدمتی در دستهٔ «خدمات و کار محلی» ثبت نشده؛ با واحد ساعت/نفر/روز ثبتش کن.');
+  if (/ارزان|کمترین قیمت|قیمت پایین/.test(q)) {
+    const cheap = [...state.listings].sort((a, b) => a.price - b.price).slice(0, 3);
+    return cheap.length ? `ارزان‌ترین گزینه‌های فعلی:\n${cheap.map((x) => `• ${x.title} — ${faNumber(x.price)} تومان برای هر ${x.unit}، ${x.city}`).join('\n')}` : 'کالایی ثبت نشده است.';
+  }
   const words = question.toLowerCase().split(/[\s،؟?!.]+/).filter((w) => w.length > 2);
   const listings = state.listings
     .map((item) => ({ item, score: words.reduce((n, w) => n + (`${item.title} ${item.category} ${item.city} ${item.ownerName}`.toLowerCase().includes(w) ? 1 : 0), 0) }))
@@ -685,6 +828,19 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const modeButton = event.target.closest('[data-mode]');
+  if (modeButton) {
+    state.marketMode = modeButton.dataset.mode;
+    render();
+    return;
+  }
+
+  const modeGo = event.target.closest('[data-mode-go]');
+  if (modeGo) {
+    goMarketMode(modeGo.dataset.modeGo);
+    return;
+  }
+
   const prompt = event.target.closest('[data-prompt]');
   if (prompt) {
     const input = document.getElementById('assistantInput');
@@ -715,7 +871,14 @@ document.addEventListener('click', (event) => {
       unit: String(data.get('unit') || 'عدد'),
       price: Number(data.get('price'))
     };
-    if (!item.title) { showToast('اول نام کالا را بنویس.'); return; }
+    if (!item.title) {
+      const titleHint = form.querySelector('#entryTitleHint');
+      if (titleHint) titleHint.hidden = false;
+      form.querySelector('#entryTitle')?.focus();
+      return;
+    }
+    const titleHint = form.querySelector('#entryTitleHint');
+    if (titleHint) titleHint.hidden = true;
     const content = buildContent(item);
     box.hidden = false;
     box.innerHTML = `<img src="${buildCover(item)}" alt="پیش‌نمایش تصویر کالا">
@@ -782,6 +945,12 @@ document.addEventListener('submit', async (event) => {
         await api.addListing({
           ...item,
           category: autoContent ? inferCategory(item) : item.category,
+          saleKind: String(data.get('saleKind') || 'normal'),
+          sellerType: String(data.get('sellerType') || 'individual'),
+          minOrder: data.get('minOrder') ? Number(data.get('minOrder')) : null,
+          availableFrom: String(data.get('availableFrom') || '') || null,
+          expiresAt: String(data.get('expiresAt') || '') ? `${String(data.get('expiresAt'))}T23:59:59` : null,
+          delivery: String(data.get('delivery') || 'both'),
           photo,
           cover: buildCover(item),
           features: content?.features || [],
@@ -789,7 +958,7 @@ document.addEventListener('submit', async (event) => {
           sample: false
         });
       } else {
-        await api.addRequest({ ...payload, budget: price });
+        await api.addRequest({ ...payload, budget: price, neededBy: String(data.get('neededBy') || '') || null });
       }
       closeModal();
       await refresh();
@@ -874,6 +1043,10 @@ document.addEventListener('pointerout', (event) => {
 });
 
 document.addEventListener('input', (event) => {
+  if (event.target.id === 'entryTitle' && event.target.value.trim()) {
+    const hint = document.getElementById('entryTitleHint');
+    if (hint) hint.hidden = true;
+  }
   if (event.target.id === 'marketSearch') {
     state.marketSearch = event.target.value;
     const results = document.getElementById('listingResults');
@@ -888,6 +1061,31 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('change', (event) => {
+  if (event.target.id === 'entrySaleKind') {
+    const kind = event.target.value;
+    const availableFrom = document.querySelector('[data-offer-field="availableFrom"]');
+    const expiresAt = document.querySelector('[data-offer-field="expiresAt"]');
+    if (availableFrom) {
+      availableFrom.hidden = kind !== 'preharvest';
+      if (kind !== 'preharvest') availableFrom.querySelector('input').value = '';
+    }
+    if (expiresAt) {
+      expiresAt.hidden = kind !== 'surplus';
+      if (kind !== 'surplus') expiresAt.querySelector('input').value = '';
+    }
+    const hint = document.getElementById('entrySaleHint');
+    if (hint) hint.textContent = kind === 'surplus'
+      ? 'مهلت فروش را مشخص کن تا خریدار فرصت باقی‌مانده را ببیند.'
+      : kind === 'preharvest'
+        ? 'تاریخ برداشت یا آماده‌شدن محصول را مشخص کن تا خریدار پیش‌فروش را آگاهانه انتخاب کند.'
+        : 'عرضهٔ مازاد یا برداشت آینده را انتخاب کن تا اطلاعات مربوط به تاریخ نمایش داده شود.';
+    return;
+  }
+  if (event.target.id === 'cityFilter') {
+    state.cityFilter = event.target.value;
+    render();
+    return;
+  }
   if (event.target.id === 'sortListings') {
     state.sort = event.target.value;
     render();
@@ -946,7 +1144,7 @@ function guideAfterSignUp(name) {
   }
 }
 
-try { state.chat = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { state.chat = []; }
+try { state.chat = dedupeChatHistory(JSON.parse(localStorage.getItem(CHAT_KEY) || '[]')); } catch { state.chat = []; }
 state.view = renderers[(location.hash || '#home').slice(1)] ? (location.hash || '#home').slice(1) : 'home';
 
 paintChrome();

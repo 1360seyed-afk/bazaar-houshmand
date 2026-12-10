@@ -5,6 +5,7 @@
 import { buildCover } from './content.js';
 
 let active = null;
+let mountRequest = 0;
 
 const faNumber = (n) => new Intl.NumberFormat('fa-IR').format(Number(n) || 0);
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,34 +59,38 @@ async function textureFor(THREE, item) {
 }
 
 export function unmountMarketNodes() {
+  mountRequest += 1;
   dispose();
 }
 
 export async function mountMarketNodes(listings, onDeal) {
+  const request = ++mountRequest;
+  dispose();
   const host = document.getElementById('marketNodes');
   if (!host) return;
+
+  const items = (listings || []).slice(0, 8);
+  if (!items.length) {
+    host.innerHTML = '<div class="empty-state node-empty">برای این فیلتر کالایی پیدا نشد؛ نوع عرضه یا دسته‌بندی دیگری را انتخاب کن.</div>';
+    return;
+  }
 
   let THREE;
   try {
     THREE = await import('../vendor/three.module.min.js');
   } catch {
+    if (request === mountRequest) host.innerHTML = '<div class="empty-state node-empty">نمای سه‌بعدی در این مرورگر در دسترس نیست؛ فهرست کالاها پایین صفحه قابل استفاده است.</div>';
     return;
   }
-  dispose();
+  if (request !== mountRequest) return;
 
-  const items = (listings || []).slice(0, 8);
-  if (!items.length) {
-    host.innerHTML = '';
-    return;
-  }
-
-  host.innerHTML = `<div class="node-stage" id="nodeStage"></div>
+  host.innerHTML = `<div class="node-stage" id="nodeStage"><span class="node-loading" role="status">در حال آماده‌سازی عکس‌های کالا…</span></div>
     <div class="node-bar">
-      <button class="node-arrow" type="button" data-node="-1" aria-label="کالای قبلی">‹</button>
+      <button class="node-arrow" type="button" data-node="-1" aria-label="کالای قبلی" disabled>‹</button>
       <div class="node-caption" id="nodeCaption"></div>
-      <button class="node-arrow" type="button" data-node="1" aria-label="کالای بعدی">›</button>
+      <button class="node-arrow" type="button" data-node="1" aria-label="کالای بعدی" disabled>›</button>
     </div>
-    <button class="btn btn-primary btn-small node-deal" type="button" data-node-deal>ثبت معامله برای این کالا</button>`;
+    <button class="btn btn-primary btn-small node-deal" type="button" data-node-deal disabled>ثبت معامله برای این کالا</button>`;
 
   const stage = host.querySelector('#nodeStage');
   const caption = host.querySelector('#nodeCaption');
@@ -93,6 +98,7 @@ export async function mountMarketNodes(listings, onDeal) {
   try {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   } catch {
+    if (request === mountRequest) host.innerHTML = '<div class="empty-state node-empty">نمای سه‌بعدی در این مرورگر در دسترس نیست؛ فهرست کالاها پایین صفحه قابل استفاده است.</div>';
     return;
   }
   const width = stage.clientWidth || 340;
@@ -100,6 +106,7 @@ export async function mountMarketNodes(listings, onDeal) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
   stage.appendChild(renderer.domElement);
+  active = { renderer, frame: 0 };
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 60);
@@ -117,6 +124,12 @@ export async function mountMarketNodes(listings, onDeal) {
   scene.add(key);
 
   const textures = await Promise.all(items.map((item) => textureFor(THREE, item)));
+  if (request !== mountRequest || active?.renderer !== renderer) {
+    textures.forEach((texture) => texture.dispose());
+    return;
+  }
+
+  stage.querySelector('.node-loading')?.remove();
 
   const slots = [-1, 0, 1].map((slot) => {
     const mesh = new THREE.Mesh(
@@ -180,6 +193,7 @@ export async function mountMarketNodes(listings, onDeal) {
   host.querySelector('[data-node-deal]').addEventListener('click', () => onDeal?.(items[index]));
 
   sync();
+  host.querySelectorAll('[data-node], [data-node-deal]').forEach((button) => { button.disabled = false; });
 
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clock = new THREE.Clock();
@@ -200,7 +214,7 @@ export async function mountMarketNodes(listings, onDeal) {
   }
 
   const onResize = () => {
-    if (!active) return;
+    if (!active || active.renderer !== renderer) return;
     const nextWidth = stage.clientWidth || width;
     const nextHeight = stage.clientHeight || height;
     renderer.setSize(nextWidth, nextHeight);
@@ -210,7 +224,7 @@ export async function mountMarketNodes(listings, onDeal) {
     renderer.render(scene, camera);
   };
 
-  active = { renderer, frame: 0, onResize, observer: new ResizeObserver(onResize) };
+  Object.assign(active, { onResize, observer: new ResizeObserver(onResize) });
   window.addEventListener('resize', onResize);
   active.observer.observe(stage);
 

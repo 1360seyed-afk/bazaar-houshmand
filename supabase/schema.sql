@@ -30,6 +30,13 @@ create table if not exists public.listings (
   features jsonb not null default '[]'::jsonb,
   content text not null default '',
   sample boolean not null default false,
+  -- نوع عرضه: عادی، مازاد/فوری (مهلت‌دار)، پیش‌فروش (برداشت آینده)
+  sale_kind text not null default 'normal' check (sale_kind in ('normal', 'surplus', 'preharvest')),
+  seller_type text not null default 'individual' check (seller_type in ('producer', 'business', 'shop', 'individual')),
+  min_order numeric check (min_order is null or min_order > 0),
+  available_from date,
+  expires_at timestamptz,
+  delivery text not null default 'both' check (delivery in ('pickup', 'local', 'shipping', 'both')),
   status text not null default 'active' check (status in ('active', 'paused', 'closed')),
   created_at timestamptz not null default now()
 );
@@ -46,6 +53,7 @@ create table if not exists public.requests (
   max_budget numeric check (max_budget >= 0),
   city text not null,
   description text default '',
+  needed_by date,
   status text not null default 'active' check (status in ('active', 'paused', 'closed')),
   created_at timestamptz not null default now()
 );
@@ -79,6 +87,9 @@ create table if not exists public.notifications (
 );
 
 create index if not exists listings_category_idx on public.listings (category, city, created_at desc);
+create index if not exists listings_sale_kind_idx on public.listings (sale_kind, expires_at);
+create index if not exists listings_seller_type_idx on public.listings (seller_type);
+create index if not exists requests_needed_by_idx on public.requests (needed_by);
 create index if not exists requests_category_idx on public.requests (category, city, created_at desc);
 create index if not exists notifications_user_idx on public.notifications (user_id, read, created_at desc);
 

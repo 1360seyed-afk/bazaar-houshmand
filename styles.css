@@ -139,6 +139,15 @@ svg{display:block}
 .meta-line{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:10.5px;flex-wrap:wrap}
 .meta-line svg{width:13px;height:13px;vertical-align:-2px}
 .tag{background:#f2f6f4;border-radius:99px;padding:2px 8px;font-size:9.5px;color:#556661}
+.tag-offer{background:transparent;border:1px dashed #cfe3da;color:var(--green-dark)}
+.offer-badge{display:inline-flex;align-items:center;border-radius:99px;padding:2px 9px;font-size:9.5px;font-weight:700;margin-top:6px}
+.offer-badge.urgent{background:#fdecec;color:#9c3a36}
+.offer-badge.pre{background:#eef2ff;color:#3d4a9e}
+.offer-badge.producer{background:var(--mint);color:var(--green-dark)}
+.request-detail .offer-badge{margin-top:0}
+.urgent-panel{margin-bottom:20px}
+.mode-row{margin-bottom:10px}
+.mode-chip{border:1px solid var(--line)}
 .verified{background:var(--mint);color:var(--green-dark);border-radius:99px;padding:2px 8px;font-size:9.5px;font-weight:700}
 
 /* شبکهٔ سه‌بعدی کالاها */
@@ -148,6 +157,7 @@ svg{display:block}
 .market-3d-head p{margin:2px 0 0;font-size:10.5px;color:var(--muted)}
 .node-stage{position:relative;width:100%;height:220px;border-radius:16px;background:linear-gradient(140deg,#0f5c4d,#1c9a7e);overflow:hidden}
 .node-stage canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+.node-loading{position:absolute;inset:0;z-index:1;display:grid;place-items:center;padding:12px;color:rgba(255,255,255,.88);font-size:12px;text-align:center;pointer-events:none}
 .node-hits{position:absolute;inset:0;z-index:2;display:grid;grid-template-columns:0.75fr 1.5fr 0.75fr;align-items:stretch;direction:ltr}
 .node-hits button{border:0;background:none;padding:0}
 .node-hits button:focus,.node-hits button:focus-visible{outline:0!important}
@@ -236,6 +246,7 @@ body.welcome-open{overflow:hidden}
 /* فرم‌ها */
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .form-field{display:grid;gap:5px}
+.form-field[hidden]{display:none}
 .form-field.full{grid-column:1 / -1}
 .form-field label{font-size:11px;color:#556661;font-weight:700}
 .form-control{height:42px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-size:12px;background:#fff;outline:0;width:100%}
@@ -247,7 +258,7 @@ textarea.form-control{height:auto;padding:10px 12px;min-height:74px;resize:verti
 /* مودال */
 .modal-backdrop{position:fixed;inset:0;background:rgba(18,38,33,.42);backdrop-filter:blur(3px);display:grid;place-items:center;padding:16px;z-index:50}
 .modal-backdrop[hidden]{display:none}
-.modal{background:#fff;border-radius:22px;padding:22px;width:min(560px,100%);max-height:88vh;overflow-y:auto;box-shadow:0 24px 60px rgba(12,40,33,.22)}
+.modal{background:#fff;border-radius:22px;padding:22px;width:min(560px,100%);max-height:88vh;overflow-y:auto;scroll-padding-bottom:100px;box-shadow:0 24px 60px rgba(12,40,33,.22)}
 .modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
 .modal-head h2{margin:0;font-size:16px}
 .modal-head p{margin:3px 0 0;color:var(--muted);font-size:10.5px}
@@ -331,7 +342,8 @@ textarea.form-control{height:auto;padding:10px 12px;min-height:74px;resize:verti
   .form-field.full{grid-column:auto}
   .modal-backdrop{place-items:end center;padding:0}
   .modal{width:100%;border-radius:22px 22px 0 0;padding:17px;max-height:92vh;max-height:92dvh;padding-bottom:max(17px,env(safe-area-inset-bottom))}
-  .modal .form-actions{position:sticky;bottom:0;background:#fff;padding:10px 0 4px;margin-top:12px;z-index:1}
+  .modal form{padding-bottom:64px}
+  .modal .form-actions{position:sticky;bottom:0;background:#fff;padding:10px 0 4px;margin-top:12px;z-index:1;box-shadow:0 -8px 16px rgba(31,60,52,.07)}
   .form-control,.search-box input,.chat-form input,.select-control{font-size:16px}
   .assistant-shell{min-height:380px}
   .toast{bottom:78px}
