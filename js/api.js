@@ -77,7 +77,11 @@ const demoSeed = {
 function readDemo() {
   try {
     const saved = JSON.parse(localStorage.getItem(DEMO_KEY) || 'null');
-    return saved ? { ...structuredClone(demoSeed), ...saved } : structuredClone(demoSeed);
+    const db = saved ? { ...structuredClone(demoSeed), ...saved } : structuredClone(demoSeed);
+    db.listings = (db.listings || []).map((item) => ({ ...item, ownerId: item.ownerId || `demo-seller-${item.id}` }));
+    db.requests = (db.requests || []).map((item) => ({ ...item, buyerId: item.buyerId || `demo-buyer-${item.id}` }));
+    db.deals = (db.deals || []).map((deal) => ({ ...deal, offers: Array.isArray(deal.offers) ? deal.offers : [] }));
+    return db;
   } catch {
     return structuredClone(demoSeed);
   }
@@ -89,7 +93,17 @@ function demoUser() {
   try { return JSON.parse(localStorage.getItem(DEMO_USER_KEY) || 'null'); } catch { return null; }
 }
 function slug(text) { return String(text || '').slice(0, 12); }
+function demoUserId(email) { return `demo-${encodeURIComponent(String(email || '').trim().toLowerCase())}`; }
 const uid = (prefix) => `${prefix}${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
+function demoNotice(db, userId, text) {
+  db.notifications.unshift({ id: uid('n'), userId, text, read: false, createdAt: new Date().toISOString() });
+}
+function demoPartyIds(listingId, requestId, sellerId, buyerId, userId) {
+  return {
+    sellerId: sellerId || (listingId ? `demo-seller-${listingId}` : userId),
+    buyerId: buyerId || (requestId ? `demo-buyer-${requestId}` : userId)
+  };
+}
 
 const demoApi = {
   async getUser() { return demoUser(); },
@@ -101,14 +115,14 @@ const demoApi = {
   async signUp({ email, password, name }) {
     if (!email || !password) throw new Error('ایمیل و رمز عبور لازم است.');
     if (String(password).length < 6) throw new Error('رمز عبور باید حداقل ۶ نویسه باشد.');
-    const user = { id: 'demo-user', email, name: name || slug(email) };
+    const user = { id: demoUserId(email), email, name: name || slug(email) };
     localStorage.setItem(DEMO_USER_KEY, JSON.stringify(user));
     window.dispatchEvent(new Event('bazaar-auth'));
     return user;
   },
   async signIn({ email, password }) {
     if (!email || !password) throw new Error('ایمیل و رمز عبور لازم است.');
-    const user = { id: 'demo-user', email, name: demoUser()?.name || slug(email) };
+    const user = { id: demoUserId(email), email, name: demoUser()?.email === email ? demoUser()?.name || slug(email) : slug(email) };
     localStorage.setItem(DEMO_USER_KEY, JSON.stringify(user));
     window.dispatchEvent(new Event('bazaar-auth'));
     return user;
@@ -119,12 +133,18 @@ const demoApi = {
   },
   async fetchData() {
     const db = readDemo();
-    return { listings: db.listings, requests: db.requests, notifications: db.notifications };
+    const userId = demoUser()?.id;
+    return {
+      listings: db.listings,
+      requests: db.requests,
+      notifications: db.notifications.filter((n) => !n.userId || n.userId === userId),
+      deals: db.deals.filter((deal) => (deal.sellerId === userId || deal.buyerId === userId) && deal.offers.length)
+    };
   },
   async addListing(input) {
     const db = readDemo();
     const row = {
-      id: uid('l'), title: input.title, category: input.category, quantity: Number(input.quantity),
+      id: uid('l'), ownerId: demoUser()?.id || null, title: input.title, category: input.category, quantity: Number(input.quantity),
       unit: input.unit, price: Number(input.price), city: input.city, description: input.description || '',
       cover: input.cover || '', photo: input.photo || '',
       saleKind: input.saleKind || 'normal', sellerType: input.sellerType || 'individual',
@@ -144,7 +164,7 @@ const demoApi = {
   async addRequest(input) {
     const db = readDemo();
     const row = {
-      id: uid('r'), title: input.title, category: input.category, quantity: Number(input.quantity),
+      id: uid('r'), buyerId: demoUser()?.id || null, title: input.title, category: input.category, quantity: Number(input.quantity),
       unit: input.unit, budget: Number(input.budget), city: input.city, description: input.description || '',
       neededBy: input.neededBy || null,
       buyerName: demoUser()?.name || 'کاربر نمایشی', createdAt: new Date().toISOString()
@@ -155,16 +175,85 @@ const demoApi = {
     window.dispatchEvent(new Event('bazaar-data'));
     return row;
   },
-  async addDeal({ listingId, requestId, unitPrice, quantity }) {
+  async addDeal({ listingId, requestId, unitPrice, quantity, message, sellerId, buyerId }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای ارسال پیشنهاد اول وارد حساب شو.');
     const db = readDemo();
-    const deal = { id: uid('d'), listingId, requestId, ...feeBreakdown(unitPrice, quantity), createdAt: new Date().toISOString() };
+    const parties = demoPartyIds(listingId, requestId, sellerId, buyerId, user.id);
+    if (parties.sellerId === parties.buyerId) throw new Error('نمی‌توانی با خودت معامله کنی.');
+    if (![parties.sellerId, parties.buyerId].includes(user.id)) throw new Error('فقط یکی از طرفین می‌تواند پیشنهاد بفرستد.');
+    const listing = db.listings.find((item) => item.id === listingId);
+    const request = db.requests.find((item) => item.id === requestId);
+    const limit = Math.min(listing?.quantity ?? Infinity, request?.quantity ?? Infinity);
+    if (quantity <= 0 || quantity > limit || (listing?.minOrder && quantity < listing.minOrder)) throw new Error('مقدار باید در محدودهٔ موجودی، درخواست و حداقل سفارش باشد.');
+    if (listing && request && (listing.category !== request.category || listing.unit !== request.unit)) throw new Error('کالا و درخواست باید دسته‌بندی و واحد یکسان داشته باشند.');
+    const deal = {
+      id: uid('d'), listingId: listingId || null, requestId: requestId || null,
+      sellerId: parties.sellerId, buyerId: parties.buyerId, unitPrice: Number(unitPrice), quantity: Number(quantity),
+      status: 'proposed', createdAt: new Date().toISOString(),
+      offers: [{ id: uid('o'), offeredBy: user.id, unitPrice: Number(unitPrice), quantity: Number(quantity), message: String(message || '').trim(), status: 'pending', createdAt: new Date().toISOString() }]
+    };
     db.deals.unshift(deal);
+    const title = listing?.title || request?.title || 'کالا';
+    demoNotice(db, user.id === parties.sellerId ? parties.buyerId : parties.sellerId, `پیشنهاد قیمت تازه برای «${title}» دریافت کردی: ${Number(unitPrice).toLocaleString('fa-IR')} تومان برای هر واحد.`);
     writeDemo(db);
+    window.dispatchEvent(new Event('bazaar-data'));
+    return deal;
+  },
+  async counterDeal({ dealId, unitPrice, quantity, message }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای پاسخ به پیشنهاد وارد حساب شو.');
+    const db = readDemo();
+    const deal = db.deals.find((item) => item.id === dealId);
+    const current = deal?.offers?.find((offer) => offer.status === 'pending');
+    if (!deal || deal.status !== 'proposed' || !current) throw new Error('این پیشنهاد دیگر قابل مذاکره نیست.');
+    if (![deal.sellerId, deal.buyerId].includes(user.id)) throw new Error('فقط طرفین معامله می‌توانند پاسخ دهند.');
+    if (current.offeredBy === user.id) throw new Error('برای ارسال پیشنهاد متقابل باید منتظر پاسخ طرف مقابل بمانی.');
+    const listing = db.listings.find((item) => item.id === deal.listingId);
+    const request = db.requests.find((item) => item.id === deal.requestId);
+    const limit = Math.min(listing?.quantity ?? Infinity, request?.quantity ?? Infinity);
+    if (quantity <= 0 || quantity > limit || (listing?.minOrder && quantity < listing.minOrder)) throw new Error('مقدار باید در محدودهٔ موجودی، درخواست و حداقل سفارش باشد.');
+    current.status = 'countered';
+    deal.offers.push({ id: uid('o'), offeredBy: user.id, unitPrice: Number(unitPrice), quantity: Number(quantity), message: String(message || '').trim(), status: 'pending', createdAt: new Date().toISOString() });
+    deal.unitPrice = Number(unitPrice);
+    deal.quantity = Number(quantity);
+    const title = listing?.title || request?.title || 'کالا';
+    demoNotice(db, user.id === deal.sellerId ? deal.buyerId : deal.sellerId, `پیشنهاد قیمت متقابل برای «${title}»: ${Number(unitPrice).toLocaleString('fa-IR')} تومان برای هر واحد.`);
+    writeDemo(db);
+    window.dispatchEvent(new Event('bazaar-data'));
+    return deal;
+  },
+  async acceptDeal(dealId) {
+    return this.respondDeal(dealId, true);
+  },
+  async rejectDeal(dealId) {
+    return this.respondDeal(dealId, false);
+  },
+  async respondDeal(dealId, accepted) {
+    const user = demoUser();
+    if (!user) throw new Error('برای پاسخ به پیشنهاد وارد حساب شو.');
+    const db = readDemo();
+    const deal = db.deals.find((item) => item.id === dealId);
+    const current = deal?.offers?.find((offer) => offer.status === 'pending');
+    if (!deal || deal.status !== 'proposed' || !current || ![deal.sellerId, deal.buyerId].includes(user.id)) throw new Error('این پیشنهاد دیگر قابل پاسخ نیست.');
+    if (current.offeredBy === user.id) throw new Error('فقط دریافت‌کنندهٔ پیشنهاد می‌تواند پاسخ دهد.');
+    current.status = accepted ? 'accepted' : 'rejected';
+    deal.status = accepted ? 'accepted' : 'cancelled';
+    if (accepted) Object.assign(deal, feeBreakdown(current.unitPrice, current.quantity));
+    const listing = db.listings.find((item) => item.id === deal.listingId);
+    const request = db.requests.find((item) => item.id === deal.requestId);
+    const title = listing?.title || request?.title || 'کالا';
+    const notice = accepted ? `پیشنهاد نهایی «${title}» پذیرفته شد؛ توافق ثبت شد اما پرداخت آنلاین فعال نیست.` : `پیشنهاد معاملهٔ «${title}» رد شد.`;
+    demoNotice(db, deal.sellerId, notice);
+    demoNotice(db, deal.buyerId, notice);
+    writeDemo(db);
+    window.dispatchEvent(new Event('bazaar-data'));
     return deal;
   },
   async markNotificationsRead() {
     const db = readDemo();
-    db.notifications = db.notifications.map((n) => ({ ...n, read: true }));
+    const userId = demoUser()?.id;
+    db.notifications = db.notifications.map((n) => (!n.userId || n.userId === userId ? { ...n, read: true } : n));
     writeDemo(db);
     window.dispatchEvent(new Event('bazaar-data'));
   },
@@ -200,6 +289,17 @@ const mapRequest = (row) => ({
   description: row.description || '', buyerName: row.buyer_name || 'کاربر بازار', createdAt: row.created_at
 });
 const mapNotification = (row) => ({ id: row.id, text: row.text, read: row.read, createdAt: row.created_at });
+const mapOffer = (row) => ({
+  id: row.id, offeredBy: row.offered_by, unitPrice: Number(row.unit_price), quantity: Number(row.quantity),
+  message: row.message || '', status: row.status, createdAt: row.created_at
+});
+const mapDeal = (row) => ({
+  id: row.id, listingId: row.listing_id, requestId: row.request_id,
+  sellerId: row.seller_id, buyerId: row.buyer_id,
+  unitPrice: Number(row.unit_price), quantity: Number(row.quantity),
+  status: row.status, createdAt: row.created_at,
+  offers: (row.deal_offers || []).map(mapOffer).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+});
 
 const SERVER_ERRORS = [
   [/invalid login credentials/i, 'ایمیل یا رمز عبور درست نیست.'],
@@ -214,7 +314,9 @@ const SERVER_ERRORS = [
 function fail(error) {
   const message = String(error?.message || '');
   const hit = SERVER_ERRORS.find(([pattern]) => pattern.test(message));
-  throw new Error(hit ? hit[1] : 'عملیات انجام نشد؛ دوباره تلاش کن.');
+  if (hit) throw new Error(hit[1]);
+  if (/[آ-ی]/.test(message)) throw new Error(message);
+  throw new Error('عملیات انجام نشد؛ دوباره تلاش کن.');
 }
 
 const supabaseApi = {
@@ -261,20 +363,25 @@ const supabaseApi = {
   async fetchData() {
     const sb = await client();
     const user = await this.getUser();
-    const [listings, requests, notifications] = await Promise.all([
+    const [listings, requests, notifications, deals] = await Promise.all([
       sb.from('listings').select('*').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
       sb.from('requests').select('*').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
       user
         ? sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(60)
+        : Promise.resolve({ data: [], error: null }),
+      user
+        ? sb.from('deals').select('*, deal_offers(*)').order('created_at', { ascending: false }).limit(100)
         : Promise.resolve({ data: [], error: null })
     ]);
     if (listings.error) fail(listings.error);
     if (requests.error) fail(requests.error);
     if (notifications.error) fail(notifications.error);
+    if (deals.error) fail(deals.error);
     return {
       listings: (listings.data || []).map(mapListing),
       requests: (requests.data || []).map(mapRequest),
-      notifications: (notifications.data || []).map(mapNotification)
+      notifications: (notifications.data || []).map(mapNotification),
+      deals: (deals.data || []).map(mapDeal).filter((deal) => deal.offers.length)
     };
   },
   async addListing(input) {
@@ -311,18 +418,39 @@ const supabaseApi = {
     if (error) fail(error);
     return mapRequest(data);
   },
-  async addDeal({ listingId, requestId, unitPrice, quantity, sellerId, buyerId }) {
+  async addDeal({ listingId, requestId, unitPrice, quantity, message }) {
     const sb = await client();
-    const user = await this.getUser();
-    if (!user) throw new Error('برای ثبت معامله اول وارد حساب شو.');
-    const { data, error } = await sb.from('deals').insert({
-      listing_id: listingId || null,
-      request_id: requestId || null,
-      seller_id: sellerId || user.id,
-      buyer_id: buyerId || user.id,
-      unit_price: Number(unitPrice),
-      quantity: Number(quantity)
-    }).select().single();
+    if (!(await this.getUser())) throw new Error('برای ارسال پیشنهاد اول وارد حساب شو.');
+    const { data, error } = await sb.rpc('start_deal_negotiation', {
+      p_listing_id: listingId || null,
+      p_request_id: requestId || null,
+      p_unit_price: Number(unitPrice),
+      p_quantity: Number(quantity),
+      p_message: String(message || '').trim()
+    });
+    if (error) fail(error);
+    return data;
+  },
+  async counterDeal({ dealId, unitPrice, quantity, message }) {
+    const sb = await client();
+    const { data, error } = await sb.rpc('counter_deal_offer', {
+      p_deal_id: dealId,
+      p_unit_price: Number(unitPrice),
+      p_quantity: Number(quantity),
+      p_message: String(message || '').trim()
+    });
+    if (error) fail(error);
+    return data;
+  },
+  async acceptDeal(dealId) {
+    const sb = await client();
+    const { data, error } = await sb.rpc('accept_deal_offer', { p_deal_id: dealId });
+    if (error) fail(error);
+    return data;
+  },
+  async rejectDeal(dealId) {
+    const sb = await client();
+    const { data, error } = await sb.rpc('reject_deal_offer', { p_deal_id: dealId });
     if (error) fail(error);
     return data;
   },
@@ -339,6 +467,8 @@ const supabaseApi = {
       channel = sb.channel('bazaar-live')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'listings' }, cb)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, cb)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'deals' }, cb)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'deal_offers' }, cb)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, cb)
         .subscribe();
     }).catch(() => {});

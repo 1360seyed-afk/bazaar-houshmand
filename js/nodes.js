@@ -90,7 +90,7 @@ export async function mountMarketNodes(listings, onDeal) {
       <div class="node-caption" id="nodeCaption"></div>
       <button class="node-arrow" type="button" data-node="1" aria-label="کالای بعدی" disabled>›</button>
     </div>
-    <button class="btn btn-primary btn-small node-deal" type="button" data-node-deal disabled>ثبت معامله برای این کالا</button>`;
+    <button class="btn btn-primary btn-small node-deal" type="button" data-node-deal disabled>پیشنهاد قیمت برای این کالا</button>`;
 
   const stage = host.querySelector('#nodeStage');
   const caption = host.querySelector('#nodeCaption');
@@ -175,7 +175,7 @@ export async function mountMarketNodes(listings, onDeal) {
 
   stage.insertAdjacentHTML('beforeend', `<div class="node-hits">
     <button type="button" tabindex="-1" data-node-hit="-1" aria-label="کالای قبلی"></button>
-    <button type="button" tabindex="-1" data-node-hit="0" aria-label="ثبت معامله برای این کالا"></button>
+    <button type="button" tabindex="-1" data-node-hit="0" aria-label="پیشنهاد قیمت برای این کالا"></button>
     <button type="button" tabindex="-1" data-node-hit="1" aria-label="کالای بعدی"></button>
   </div>`);
   stage.querySelectorAll('[data-node-hit]').forEach((button) => {

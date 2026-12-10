@@ -254,3 +254,7 @@ alter publication supabase_realtime add table public.notifications;
 -- بعد از ثبت‌نام، شناسهٔ کاربر را از Authentication ← Users بردار و اینجا بگذار:
 -- insert into public.listings (owner_id, owner_name, title, category, quantity, unit, price, city, description)
 -- values ('<USER_ID>', 'تأمین بسته‌بندی آریا', 'کارتن سه‌لایه سایز متوسط', 'بسته‌بندی', 2000, 'عدد', 8500, 'تهران', 'تحویل از انبار تهران');
+
+
+
+-- پس از اجرای این طرح پایه، فایل‌های supabase/migrations/ را به‌ترتیب نام اجرا کن.

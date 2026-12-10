@@ -2,6 +2,8 @@ name: بررسی روزانهٔ بازار هوشمند
 
 # هر روز ساعت ۹:۰۰ به وقت تهران (۰۵:۳۰ UTC) و با دکمهٔ Run workflow
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '30 5 * * *'
   workflow_dispatch:

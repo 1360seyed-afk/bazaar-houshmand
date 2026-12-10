@@ -28,6 +28,7 @@ const state = {
   listings: [],
   requests: [],
   notifications: [],
+  deals: [],
   chat: [],
   marketSearch: '',
   category: 'همه',
@@ -108,7 +109,7 @@ function platformReport() {
   const who = state.user?.name ? `${state.user.name} عزیز، ` : '';
   return `${who}بازار هوشمند این بخش‌ها را دارد: خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. `
     + `همین حالا ${faNumber(listings)} کالا و ${faNumber(requests)} درخواست خرید روی سرور است، ${faNumber(matches)} تطبیق پیشنهادی ساخته شده و ${faNumber(samples)} کالا هم نمونهٔ نمایشی است. `
-    + 'نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست خرید، تطبیق بر اساس دسته‌بندی، شهر، مقدار و بودجه، اعلان فوری، ورود با ایمیل و رمز، کارمزد دو درصد از هر طرف، فروش فوری محصول مازاد با مهلت فروش، پیش‌فروش برداشت آینده، خرید مستقیم از تولیدکننده بدون واسطه، خدمات محلی و دستورهای صوتی. '
+    + 'نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست خرید، تطبیق بر اساس دسته‌بندی، شهر، مقدار و بودجه، اعلان فوری، ورود با ایمیل و رمز، کارمزد دو درصد از هر طرف، فروش فوری محصول مازاد با مهلت فروش، پیش‌فروش برداشت آینده، خرید مستقیم از تولیدکننده بدون واسطه، خدمات محلی، چانه‌زنی چندمرحله‌ای و ثبت تخفیف در قیمت توافقی. '
     + 'هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل، و اتصال به اینستاگرام و واتس‌اپ و تلگرام و لینکدین و یوتیوب.';
 }
 
@@ -347,7 +348,7 @@ function itemCard(item) {
         <span class="tag">${escapeHtml(item.ownerName)}</span>
         ${offerMeta(item).map((part) => `<span class="tag tag-offer">${part}</span>`).join('')}
       </div>
-      <button class="btn btn-light btn-small" data-action="deal" data-listing="${escapeHtml(item.id)}">ثبت معامله</button>
+      <button class="btn btn-light btn-small" data-action="deal" data-listing="${escapeHtml(item.id)}">پیشنهاد قیمت</button>
     </div>
   </article>`;
 }
@@ -365,7 +366,7 @@ function requestCard(req) {
     </div>
     <div class="listing-meta">
       <span class="meta-line">خریدار: ${escapeHtml(req.buyerName)}</span>
-      <button class="btn btn-quiet btn-small" data-action="deal" data-request="${escapeHtml(req.id)}">پیشنهاد معامله</button>
+      <button class="btn btn-quiet btn-small" data-action="deal" data-request="${escapeHtml(req.id)}">پیشنهاد قیمت</button>
     </div>
   </article>`;
 }
@@ -383,7 +384,27 @@ function matchCard(m) {
     </div>
     <div class="match-reason">${escapeHtml(m.reasons.slice(0, 3).join(' · '))}</div>
     <div class="match-reason">نمونهٔ ${faNumber(quantity)} ${escapeHtml(m.listing.unit)} با کارمزد ۲٪ از هر طرف: پرداختی خریدار ${faNumber(buyerTotal)} تومان، دریافتی فروشنده ${faNumber(sellerPayout)} تومان (کارمزد ${faNumber(sellerFee + buyerFee)} تومان)</div>
-    <button class="btn btn-quiet btn-small" data-action="deal" data-listing="${escapeHtml(m.listing.id)}" data-request="${escapeHtml(m.req.id)}">ثبت معامله</button>
+    <button class="btn btn-quiet btn-small" data-action="deal" data-listing="${escapeHtml(m.listing.id)}" data-request="${escapeHtml(m.req.id)}">چانه‌زنی روی قیمت</button>
+  </article>`;
+}
+
+function renderDealCard(deal) {
+  const listing = state.listings.find((item) => item.id === deal.listingId);
+  const req = state.requests.find((item) => item.id === deal.requestId);
+  const offers = [...(deal.offers || [])].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  const latest = offers[offers.length - 1];
+  const title = listing?.title || req?.title || 'پیشنهاد معامله';
+  const unit = listing?.unit || req?.unit || 'واحد';
+  const isRecipient = deal.status === 'proposed' && latest && latest.offeredBy !== state.user?.id;
+  const status = deal.status === 'accepted' ? 'توافق ثبت شد' : deal.status === 'cancelled' ? 'پیشنهاد رد شد' : isRecipient ? 'پاسخ شما لازم است' : 'در انتظار پاسخ طرف مقابل';
+  const latestFees = latest ? feeBreakdown(latest.unitPrice, latest.quantity) : null;
+  const discount = listing && latest && listing.price > latest.unitPrice ? Math.round((listing.price - latest.unitPrice) / listing.price * 100) : 0;
+  return `<article class="deal-card">
+    <div class="deal-card-head"><div><h3>${escapeHtml(title)}</h3><p>${listing && req ? `در پاسخ به درخواست «${escapeHtml(req.title)}»` : listing ? 'پیشنهاد روی آگهی کالا' : 'پیشنهاد برای درخواست خرید'}</p></div><span class="deal-status${deal.status === 'accepted' ? ' accepted' : deal.status === 'cancelled' ? ' declined' : ''}">${status}</span></div>
+    ${latest && latestFees ? `<div class="deal-current"><strong>قیمت فعلی: ${faNumber(latest.unitPrice)} تومان / ${escapeHtml(unit)}</strong><span>${faNumber(latest.quantity)} ${escapeHtml(unit)} · جمع کالا ${faNumber(latestFees.amount)} تومان</span>${discount ? `<span class="deal-discount">${faNumber(discount)}٪ تخفیف نسبت به قیمت آگهی</span>` : ''}<small>پرداختی خریدار با کارمزد: ${faNumber(latestFees.buyerTotal)} تومان · دریافتی فروشنده: ${faNumber(latestFees.sellerPayout)} تومان</small></div>` : ''}
+    <div class="deal-history">${offers.map((offer) => `<div class="deal-offer"><div><strong>${offer.offeredBy === state.user?.id ? 'پیشنهاد شما' : 'پیشنهاد طرف مقابل'}</strong><span>${faNumber(offer.unitPrice)} تومان / ${escapeHtml(unit)} · ${faNumber(offer.quantity)} ${escapeHtml(unit)}</span>${offer.message ? `<small>${escapeHtml(offer.message)}</small>` : ''}</div><span class="offer-state ${offer.status}">${offer.status === 'pending' ? 'منتظر پاسخ' : offer.status === 'accepted' ? 'پذیرفته شد' : offer.status === 'rejected' ? 'رد شد' : 'پاسخ داده شد'}</span></div>`).join('')}</div>
+    ${isRecipient ? `<div class="deal-actions"><button class="btn btn-primary btn-small" data-action="accept-deal" data-deal="${escapeHtml(deal.id)}">پذیرش قیمت نهایی</button><button class="btn btn-light btn-small" data-action="counter-deal" data-deal="${escapeHtml(deal.id)}">پیشنهاد قیمت متقابل</button><button class="btn btn-quiet btn-small" data-action="reject-deal" data-deal="${escapeHtml(deal.id)}">رد پیشنهاد</button></div>` : ''}
+    ${deal.status === 'proposed' ? '<p class="deal-note">با پذیرش، قیمت توافقی و کارمزد نهایی ثبت می‌شود؛ پرداخت آنلاین در این نسخه فعال نیست.</p>' : ''}
   </article>`;
 }
 
@@ -431,7 +452,7 @@ function renderHome() {
   </section>
   <section class="panel voice-report">
     <div class="panel-head"><h2>بازار هوشمند چه بخش‌هایی دارد؟</h2><button class="btn btn-quiet btn-small" type="button" data-action="voice-report">شنیدن گزارش صوتی</button></div>
-    <p class="listing-description">خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، دستیار انتخاب، اعلان‌ها و حساب من. نسخهٔ اول پوشش می‌دهد: ثبت کالا با تصویر و محتوای خودکار، ثبت درخواست، تطبیق، اعلان فوری، ورود با ایمیل و رمز، کارمزد ۲٪ از هر طرف و دستورهای صوتی. هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل و اتصال به شبکه‌های اجتماعی.</p>
+    <p class="listing-description">خانه، بازار کالا، درخواست‌های خرید، تطبیق پیشنهادی، چانه‌زنی و معاملات، دستیار انتخاب، اعلان‌ها و حساب من. نسخهٔ اول پوشش می‌دهد: ثبت کالا، پیشنهاد و چانه‌زنی روی قیمت، ثبت قیمت توافقی، کارمزد ۲٪ از هر طرف و دستورهای صوتی. هنوز پوشش نمی‌دهد: پرداخت و درگاه، مدل هوش مصنوعی واقعی، اپلیکیشن موبایل و اتصال به شبکه‌های اجتماعی.</p>
   </section>
   <section class="match-preview">
     <div class="match-preview-top">
@@ -486,7 +507,7 @@ function renderMarket() {
   const cities = [...new Set(state.listings.map((x) => x.city).filter(Boolean))];
   return `${header('بازار کالا', 'کالاهای ثبت‌شده را جست‌وجو کن و اطلاعات مهم را پیش از معامله مقایسه کن.', '<button class="btn btn-primary" data-action="new-listing">＋ ثبت کالا</button>')}
   <section class="market-3d">
-    <div class="market-3d-head"><h2>شبکهٔ سه‌بعدی کالاها</h2><p>هر کارت یک کالاست؛ روی کارت بزن تا معامله پیشنهاد شود.</p></div>
+    <div class="market-3d-head"><h2>شبکهٔ سه‌بعدی کالاها</h2><p>هر کارت یک کالاست؛ روی کارت بزن و پیشنهاد قیمت بفرست.</p></div>
     <div id="marketNodes"></div>
   </section>
   <div class="category-row mode-row" role="group" aria-label="نوع عرضه">${MARKET_MODES.map((m) => `<button class="category-chip mode-chip${state.marketMode === m.id ? ' active' : ''}" type="button" data-mode="${m.id}">${escapeHtml(m.label)}</button>`).join('')}</div>
@@ -514,6 +535,13 @@ function renderRequests() {
   return `${header('درخواست‌های خرید', 'نیازهای ثبت‌شده را ببین و اگر کالای متناسب داری، پیشنهاد معامله بده.', '<button class="btn btn-primary" data-action="new-request">＋ ثبت درخواست</button>')}
   <div class="listing-stack">${requests.length ? requests.map(requestCard).join('') : '<div class="empty-state"><strong>درخواستی ثبت نشده</strong>اولین درخواست خرید را ثبت کن تا فروشندگان آن را ببینند.</div>'}</div>
   ${legalNote()}`;
+}
+
+function renderDeals() {
+  const deals = [...state.deals].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return `${header('چانه‌زنی و معاملات', 'پیشنهاد قیمت بفرست، تخفیف یا شرایط دیگر را مطرح کن و پاسخ طرف مقابل را در همین‌جا ببین.')}
+    ${!state.user ? '<div class="empty-state"><strong>برای دیدن پیشنهادها وارد حساب شو</strong>پیشنهادهای قیمت فقط برای خریدار و فروشندهٔ همان معامله نمایش داده می‌شوند.</div>' : deals.length ? `<div class="deal-list">${deals.map(renderDealCard).join('')}</div>` : '<div class="empty-state"><strong>هنوز پیشنهادی نداری</strong>از بازار کالا یا تطبیق‌ها «پیشنهاد قیمت» بفرست تا گفت‌وگو اینجا ثبت شود.</div>'}
+    <div class="legal-note"><strong>شفافیت معامله</strong>قیمت نهایی فقط پس از پذیرش طرف مقابل ثبت می‌شود؛ کارمزد ۲٪ هر طرف بر اساس همان قیمت محاسبه خواهد شد. این نسخه وجهی دریافت یا نگهداری نمی‌کند.</div>`;
 }
 
 function renderMatches() {
@@ -607,14 +635,27 @@ function legalNote() {
 }
 
 const renderers = {
-  home: renderHome, market: renderMarket, requests: renderRequests,
+  home: renderHome, market: renderMarket, requests: renderRequests, deals: renderDeals,
   matches: renderMatches, assistant: renderAssistant,
   notifications: renderNotifications, account: renderAccount
 };
 
+function dealParties(listing, req) {
+  return {
+    sellerId: listing?.ownerId || (listing ? `demo-seller-${listing.id}` : state.user?.id),
+    buyerId: req?.buyerId || (req ? `demo-buyer-${req.id}` : state.user?.id)
+  };
+}
+
 function openDealForNode(item) {
-  if (mode === 'supabase' && item.ownerId && item.ownerId === state.user?.id) {
-    showToast('نمی‌توانی با خودت معامله ثبت کنی.');
+  if (!state.user) {
+    showToast('برای ارسال پیشنهاد اول وارد حساب شو.');
+    setView('account');
+    return;
+  }
+  const parties = dealParties(item, null);
+  if (parties.sellerId === state.user.id || parties.sellerId === parties.buyerId) {
+    showToast('نمی‌توانی روی کالای خودت پیشنهاد معامله بفرستی.');
     return;
   }
   openDealModal({ listing: item });
@@ -671,6 +712,7 @@ async function refresh() {
     state.listings = data.listings;
     state.requests = data.requests;
     state.notifications = data.notifications;
+    state.deals = data.deals || [];
     state.error = '';
   } catch (error) {
     state.error = error?.message || 'بارگذاری داده ممکن نشد.';
@@ -681,17 +723,7 @@ async function refresh() {
 }
 
 function openDealFromNode(listing) {
-  if (!listing) return;
-  if (!state.user) {
-    showToast('برای ثبت معامله اول وارد حساب شو.');
-    setView('account');
-    return;
-  }
-  if (mode === 'supabase' && listing.ownerId && listing.ownerId === state.user.id) {
-    showToast('نمی‌توانی با خودت معامله ثبت کنی.');
-    return;
-  }
-  openDealModal({ listing });
+  if (listing) openDealForNode(listing);
 }
 
 /* ---------- مودال‌ها ---------- */
@@ -731,27 +763,52 @@ function openEntryModal(type) {
         <div class="form-field full"><label class="check-row"><input type="checkbox" id="entryAuto" name="auto" checked> محتوا، ویژگی‌ها و تصویر خودکار ساخته شود</label></div>
         <div class="form-field full entry-preview" id="entryPreview" hidden></div>` : ''}
       </div>
-      <p class="form-note">کارمزد معامله از هر طرف ۲٪ است و هنگام ثبت معامله نمایش داده می‌شود.</p>
+      <p class="form-note">کارمزد ۲٪ از هر طرف بر اساس قیمت توافق‌شده محاسبه می‌شود و پیش از پذیرش قابل بررسی است.</p>
       <div class="form-actions"><button class="btn btn-primary" type="submit">${listing ? 'ثبت کالا' : 'ثبت درخواست'}</button>${listing ? '<button class="btn btn-quiet" type="button" data-action="preview-content">پیش‌نمایش محتوا</button>' : ''}<button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
     </form>`);
 }
 
-function openDealModal({ listing, req }) {
+function dealComparisonText(price, reference, listing) {
+  if (!Number.isFinite(reference) || reference < 0) return 'مبلغ کارمزد و جمع پرداختی با هر تغییر به‌روز می‌شود.';
+  const difference = reference - price;
+  const basis = listing ? 'قیمت آگهی' : 'سقف بودجهٔ درخواست';
+  if (difference > 0) {
+    return listing
+      ? `${faPercent(difference / reference)} تخفیف نسبت به قیمت آگهی · ${faNumber(difference)} تومان کمتر برای هر واحد`
+      : `${faNumber(difference)} تومان پایین‌تر از سقف بودجه برای هر واحد`;
+  }
+  if (difference < 0) return `${faNumber(Math.abs(difference))} تومان بالاتر از ${basis} برای هر واحد`;
+  return `برابر با ${basis} برای هر واحد`;
+}
+
+function openDealModal({ listing, req, deal }) {
+  const latest = deal?.offers?.find((offer) => offer.status === 'pending') || deal?.offers?.[deal.offers.length - 1];
   const listingQty = Number(listing?.quantity) || 0;
   const reqQty = Number(req?.quantity) || 0;
-  const quantity = listingQty ? Math.min(listingQty, reqQty || listingQty) : (reqQty || 1);
-  const unitPrice = Number(listing?.price ?? req?.budget ?? 0);
+  const quantity = Number(latest?.quantity) || (listingQty ? Math.min(listingQty, reqQty || listingQty) : (reqQty || 1));
+  const parties = dealParties(listing, req);
+  const isBuyer = parties.buyerId === state.user?.id;
+  const unitPrice = Number(latest?.unitPrice ?? (isBuyer && req?.budget != null ? Math.min(Number(listing?.price ?? req.budget), Number(req.budget)) : listing?.price ?? req?.budget ?? 0));
   const fees = feeBreakdown(unitPrice, quantity);
-  const title = listing ? listing.title : (req ? req.title : 'معامله');
+  const title = listing?.title || req?.title || 'معامله';
+  const unit = listing?.unit || req?.unit || 'عدد';
+  const reference = listing ? Number(listing.price) : req?.budget == null ? null : Number(req.budget);
+  const comparisonKind = listing ? 'listing' : 'budget';
+  const maxQuantity = Math.min(listingQty || Infinity, reqQty || Infinity);
+  const maxAttribute = Number.isFinite(maxQuantity) ? `max="${maxQuantity}"` : '';
+  const minQuantity = Number(listing?.minOrder) || 1;
+  const isCounter = Boolean(deal);
   showModal(`<div class="modal-head">
-      <div><h2 id="modalTitle">ثبت معامله</h2><p>${escapeHtml(title)} · کارمزد ${faPercent(feeRate)} از فروشنده و ${faPercent(feeRate)} از خریدار</p></div>
+      <div><h2 id="modalTitle">${isCounter ? 'پیشنهاد قیمت متقابل' : 'پیشنهاد قیمت برای معامله'}</h2><p>${escapeHtml(title)} · امکان چانه‌زنی و تخفیف · کارمزد نهایی ${faPercent(feeRate)} از هر طرف</p></div>
       <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
     </div>
-    <form id="dealForm" data-listing="${escapeHtml(listing?.id || '')}" data-request="${escapeHtml(req?.id || '')}" data-seller="${escapeHtml(listing?.ownerId || '')}" data-buyer="${escapeHtml(req?.buyerId || '')}">
+    <form id="dealForm" data-listing="${escapeHtml(listing?.id || '')}" data-request="${escapeHtml(req?.id || '')}" data-deal="${escapeHtml(deal?.id || '')}" data-seller="${escapeHtml(parties.sellerId || '')}" data-buyer="${escapeHtml(parties.buyerId || '')}">
       <div class="form-grid">
-        <div class="form-field"><label for="dealQuantity">مقدار معامله (${escapeHtml(listing?.unit || req?.unit || 'عدد')})</label><input class="form-control" id="dealQuantity" name="quantity" type="number" min="1" step="1" value="${quantity}" required></div>
-        <div class="form-field"><label for="dealPrice">قیمت هر واحد (تومان)</label><input class="form-control" id="dealPrice" name="price" type="number" min="0" step="any" value="${unitPrice}" required></div>
+        <div class="form-field"><label for="dealQuantity">مقدار معامله (${escapeHtml(unit)})</label><input class="form-control" id="dealQuantity" name="quantity" type="number" min="${minQuantity}" ${maxAttribute} step="1" value="${quantity}" required></div>
+        <div class="form-field"><label for="dealPrice">${isCounter ? 'قیمت پیشنهادی جدید' : 'قیمت پیشنهادی'} هر واحد (تومان)</label><input class="form-control" id="dealPrice" name="price" type="number" min="0" step="any" value="${unitPrice}" required></div>
+        <div class="form-field full"><label for="dealMessage">توضیح یا دلیل قیمت (اختیاری)</label><textarea class="form-control" id="dealMessage" name="message" maxlength="500" placeholder="مثلاً تخفیف برای خرید عمده یا تحویل فوری"></textarea></div>
       </div>
+      <div class="deal-comparison" id="dealComparison" data-reference="${reference == null ? '' : reference}" data-kind="${comparisonKind}">${escapeHtml(dealComparisonText(unitPrice, reference, Boolean(listing)))}</div>
       <div class="fee-table" id="dealFees" style="margin-top:14px">
         <div class="fee-row"><span>مبلغ کالا</span><strong data-fee="amount">${faNumber(fees.amount)}</strong></div>
         <div class="fee-row fee"><span>کارمزد فروشنده (${faPercent(feeRate)})</span><strong data-fee="sellerFee">${faNumber(fees.sellerFee)}</strong></div>
@@ -759,8 +816,8 @@ function openDealModal({ listing, req }) {
         <div class="fee-row"><span>دریافتی فروشنده</span><strong data-fee="sellerPayout">${faNumber(fees.sellerPayout)}</strong></div>
         <div class="fee-row total"><span>پرداختی خریدار</span><strong data-fee="buyerTotal">${faNumber(fees.buyerTotal)}</strong></div>
       </div>
-      <p class="form-note">در این مرحله معامله فقط ثبت و به طرفین اطلاع داده می‌شود؛ پرداخت و آزادسازی وجه در مرحلهٔ بعد (درگاه پرداخت) اضافه می‌شود.</p>
-      <div class="form-actions"><button class="btn btn-primary" type="submit">ثبت پیشنهاد معامله</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
+      <p class="form-note">طرف مقابل می‌تواند قیمت را بپذیرد، رد کند یا پیشنهاد متقابل بفرستد. با پذیرش، تخفیف و کارمزد بر اساس همین قیمت نهایی ثبت می‌شود؛ پرداخت آنلاین هنوز فعال نیست.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${isCounter ? 'ارسال پیشنهاد متقابل' : 'ارسال پیشنهاد برای چانه‌زنی'}</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
     </form>`);
 }
 
@@ -775,6 +832,8 @@ function updateDealFees(form) {
   box.querySelector('[data-fee="buyerFee"]').textContent = faNumber(fees.buyerFee);
   box.querySelector('[data-fee="sellerPayout"]').textContent = faNumber(fees.sellerPayout);
   box.querySelector('[data-fee="buyerTotal"]').textContent = faNumber(fees.buyerTotal);
+  const comparison = document.getElementById('dealComparison');
+  if (comparison) comparison.textContent = dealComparisonText(price, comparison.dataset.reference === '' ? null : Number(comparison.dataset.reference), comparison.dataset.kind === 'listing');
 }
 
 /* ---------- دستیار محلی ---------- */
@@ -891,13 +950,36 @@ document.addEventListener('click', (event) => {
   if (name === 'deal') {
     const listing = state.listings.find((l) => l.id === action.dataset.listing);
     const req = state.requests.find((r) => r.id === action.dataset.request);
-    const seller = listing?.ownerId || state.user?.id;
-    const buyer = req?.buyerId || state.user?.id;
-    if (mode === 'supabase' && seller && seller === buyer) {
-      showToast('نمی‌توانی با خودت معامله ثبت کنی.');
+    if (!state.user) {
+      showToast('برای ارسال پیشنهاد اول وارد حساب شو.');
+      setView('account');
+      return;
+    }
+    const parties = dealParties(listing, req);
+    if (parties.sellerId === parties.buyerId || ![parties.sellerId, parties.buyerId].includes(state.user.id)) {
+      showToast('چانه‌زنی فقط بین خریدار و فروشندهٔ متفاوت انجام می‌شود.');
       return;
     }
     if (listing || req) openDealModal({ listing, req });
+  }
+
+  if (name === 'counter-deal') {
+    const deal = state.deals.find((item) => item.id === action.dataset.deal);
+    if (deal) openDealModal({
+      listing: state.listings.find((item) => item.id === deal.listingId),
+      req: state.requests.find((item) => item.id === deal.requestId),
+      deal
+    });
+  }
+
+  if (name === 'accept-deal' || name === 'reject-deal') {
+    if (state.busy) return;
+    state.busy = true;
+    const operation = name === 'accept-deal' ? api.acceptDeal(action.dataset.deal) : api.rejectDeal(action.dataset.deal);
+    operation.then(async () => {
+      showToast(name === 'accept-deal' ? 'قیمت نهایی پذیرفته شد؛ توافق در معاملات ثبت شد.' : 'پیشنهاد رد شد.');
+      await refresh();
+    }).catch((error) => showToast(error.message)).finally(() => { state.busy = false; });
   }
 
   if (name === 'mark-read') {
@@ -978,21 +1060,25 @@ document.addEventListener('submit', async (event) => {
     const data = new FormData(form);
     const unitPrice = Number(data.get('price'));
     const quantity = Number(data.get('quantity'));
-    if (quantity <= 0 || unitPrice < 0) { showToast('مقدار و قیمت را درست وارد کن.'); return; }
+    if (!Number.isFinite(unitPrice) || !Number.isFinite(quantity) || quantity <= 0 || unitPrice < 0) { showToast('مقدار و قیمت را درست وارد کن.'); return; }
     state.busy = true;
     try {
-      await api.addDeal({
+      const payload = {
+        dealId: form.dataset.deal || null,
         listingId: form.dataset.listing || null,
         requestId: form.dataset.request || null,
         sellerId: form.dataset.seller || undefined,
         buyerId: form.dataset.buyer || undefined,
         unitPrice,
-        quantity
-      });
-      const fees = feeBreakdown(unitPrice, quantity);
+        quantity,
+        message: String(data.get('message') || '').trim()
+      };
+      if (payload.dealId) await api.counterDeal(payload);
+      else await api.addDeal(payload);
       closeModal();
-      showToast(`معامله ثبت شد. کارمزد کل ${faNumber(fees.sellerFee + fees.buyerFee)} تومان (۲٪ + ۲٪).`);
       await refresh();
+      setView('deals');
+      showToast(payload.dealId ? 'پیشنهاد قیمت متقابل ارسال شد.' : 'پیشنهاد قیمت ارسال شد؛ پاسخ طرف مقابل در معاملات نمایش داده می‌شود.');
     } catch (error) {
       showToast(error.message);
     } finally {

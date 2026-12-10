@@ -27,7 +27,8 @@ function has(file) {
 /* ۱. فایل‌های لازم */
 const required = [
   'index.html', 'styles.css', 'js/config.js', 'js/api.js', 'js/app.js', 'js/scene.js',
-  'js/welcome.js', 'js/content.js', 'vendor/three.module.min.js', 'supabase/schema.sql'
+  'js/welcome.js', 'js/content.js', 'vendor/three.module.min.js', 'supabase/schema.sql',
+  'supabase/migrations/20261211_deal_negotiation.sql', 'supabase/migrations/20261212_deal_negotiation_hardening.sql'
 ];
 for (const file of required) {
   if (has(file)) ok(`فایل هست: ${file}`);
@@ -105,13 +106,29 @@ const schemaText = has('supabase/schema.sql') ? await read('supabase/schema.sql'
 if (/round\(unit_price \* quantity \* 0\.02, 0\)/.test(schemaText)) ok('کارمزد در supabase/schema.sql برابر ۲٪ است');
 else fail('کارمزد در supabase/schema.sql برابر ۲٪ نیست');
 
-/* ۸. صفحهٔ فارسی و RTL است */
+/* ۸. مهاجرت و مسیرهای چانه‌زنی و ثبت قیمت توافقی */
+const negotiationFile = 'supabase/migrations/20261211_deal_negotiation.sql';
+const negotiationText = has(negotiationFile) ? await read(negotiationFile) : '';
+for (const name of ['start_deal_negotiation', 'counter_deal_offer', 'accept_deal_offer', 'reject_deal_offer']) {
+  if (new RegExp(`create or replace function public\\.${name}\\(`).test(negotiationText)) ok(`RPC چانه‌زنی ${name}() در مهاجرت هست`);
+  else fail(`RPC چانه‌زنی ${name}() در مهاجرت نیست`);
+}
+const hardeningText = has('supabase/migrations/20261212_deal_negotiation_hardening.sql') ? await read('supabase/migrations/20261212_deal_negotiation_hardening.sql') : '';
+if (/revoke all on function public\.notify_deal_offer\(\) from public, anon, authenticated/i.test(hardeningText) && /select auth\.uid\(\)/.test(hardeningText)) ok('تابع اعلان امن و سیاست RLS بهینه‌شده‌اند');
+else fail('مهاجرت ایمن‌سازی اعلان‌ها یا سیاست RLS ناقص است');
+const apiText = scriptText['js/api.js'] || '';
+if (/deal_offers/.test(apiText) && /async counterDeal/.test(apiText) && /async acceptDeal/.test(apiText) && /async rejectDeal/.test(apiText)) ok('API تاریخچه، پیشنهاد متقابل، پذیرش و رد معامله را دارد');
+else fail('بخشی از API چانه‌زنی معامله وجود ندارد');
+if (/deals:\s*renderDeals/.test(appText) && /data-action="counter-deal"/.test(appText) && /dealComparison/.test(appText)) ok('نمای معاملات، پیشنهاد متقابل و محاسبهٔ تخفیف در رابط کاربری هست');
+else fail('بخشی از رابط چانه‌زنی و تخفیف معامله وجود ندارد');
+
+/* ۹. صفحهٔ فارسی و RTL است */
 if (/<html[^>]+lang="fa"/.test(pageText['index.html'] || '')) ok('زبان صفحهٔ اصلی فارسی است');
 else fail('زبان صفحهٔ اصلی فارسی نیست');
 if (/<html[^>]+dir="rtl"/.test(pageText['index.html'] || '')) ok('جهت صفحهٔ اصلی RTL است');
 else fail('جهت صفحهٔ اصلی RTL نیست');
 
-/* ۹. سرور و پایگاه‌داده پاسخ می‌دهند */
+/* ۱۰. سرور و پایگاه‌داده پاسخ می‌دهند */
 const url = configText.match(/SUPABASE_URL\s*=\s*'([^']+)'/)?.[1];
 const key = configText.match(/SUPABASE_ANON_KEY\s*=\s*'([^']+)'/)?.[1];
 if (!url || !key) {
