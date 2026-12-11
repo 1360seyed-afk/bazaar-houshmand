@@ -172,8 +172,8 @@ if (/async confirmDelivery/.test(apiText) && /async submitReport/.test(apiText) 
 else fail('بخشی از API تحویل، گزارش، عکس یا لغو رزرو وجود ندارد');
 if (/data-action="confirm-delivery"/.test(appText) && /data-action="report-listing"/.test(appText) && /openReportModal/.test(appText)) ok('رابط کاربری تأیید تحویل و گزارش تخلف هست');
 else fail('بخشی از رابط کاربری تحویل یا گزارش وجود ندارد');
-if (/bazaar-houshmand-v5/.test(swText)) ok('نسخهٔ کش سرویس‌کار v5 است');
-else fail('نسخهٔ کش سرویس‌کار باید v5 شود');
+if (/bazaar-houshmand-v6/.test(swText)) ok('نسخهٔ کش سرویس‌کار v6 است');
+else fail('نسخهٔ کش سرویس‌کار باید v6 شود');
 
 /* ۸ج. نقشهٔ بازار، حجره‌ها و قیمت‌گذاری جای‌ها */
 const stallsFile = 'supabase/migrations/20261219_bazaar_stalls.sql';

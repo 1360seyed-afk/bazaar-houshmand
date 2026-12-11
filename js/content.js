@@ -78,7 +78,7 @@ export function buildCover(item, compact = false) {
   const featureBlock = compact ? '' : features
     .map((text, index) => `<text x="44" y="${440 + index * 30}" font-size="19" fill="${palette.ink}" opacity=".86">· ${escapeXml(text)}</text>`)
     .join('');
-  const textBlock = compact ? '' : `<text x="44" y="86" font-size="17" fill="${palette.ink}" opacity=".78">bazare hooshmand · ${escapeXml(item.city || '')}</text>
+  const textBlock = compact ? '' : `<text x="44" y="86" font-size="17" fill="${palette.ink}" opacity=".78">بازار هوشمند · ${escapeXml(item.city || '')}</text>
     <text x="44" y="250" font-size="40" font-weight="bold" fill="${palette.ink}">${titleBlock}</text>
     <text x="44" y="356" font-size="26" fill="${palette.ink}">${faNumber(item.price)} تومان · ${escapeXml(item.unit || 'عدد')}</text>
     ${featureBlock}`;
@@ -292,7 +292,7 @@ export async function editMedia(file) {
   context.fillRect(0, height - strip * 2, width, strip * 2);
   context.fillStyle = '#eafff7';
   context.font = `${Math.max(12, Math.round(strip * 0.5))}px Tahoma, Arial`;
-  context.fillText('bazare hooshmand', Math.round(width * 0.04), height - Math.round(strip * 0.38));
+  context.fillText('بازار هوشمند', Math.round(width * 0.04), height - Math.round(strip * 0.38));
   context.fillStyle = 'rgba(234,255,247,.75)';
   context.font = `${Math.max(10, Math.round(strip * 0.36))}px Tahoma, Arial`;
   context.textAlign = 'right';

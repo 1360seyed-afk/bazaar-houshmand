@@ -1,8 +1,11 @@
 :root{
-  --ink:#172824;--muted:#6e7d78;--line:#e5ebe8;--paper:#fff;--canvas:#f5f7f6;
-  --green:#147d68;--green-dark:#0c5f50;--mint:#e8f5f0;--orange:#dc8c45;--orange-pale:#fff4e8;
-  --red:#b34c47;--shadow:0 12px 34px rgba(31,60,52,.07);--radius:20px
+  --ink:#24352e;--muted:#776d5b;--line:#e5d5bb;--paper:#fffaf0;--canvas:#f4ead8;
+  --green:#176657;--green-dark:#0c493e;--mint:#e6f0e4;--orange:#c47b3d;--orange-pale:#fff0d9;
+  --red:#a5483f;--shadow:0 14px 34px rgba(73,50,24,.10);--radius:20px
 }
+
+
+
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--canvas);color:var(--ink);font-family:Tahoma,"Segoe UI",Arial,sans-serif;line-height:1.65}
@@ -473,3 +476,71 @@ textarea.form-control{height:auto;padding:10px 12px;min-height:74px;resize:verti
 .map-plot{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:5px 9px;font-size:10.5px;font-weight:700}
 .map-plot:hover{border-color:var(--green);color:var(--green)}
 .map-plot.taken{background:#f1ece2;color:var(--muted)}
+
+
+
+/* هویت بصری بازار ایرانی: کاغذ گرم، کاشی فیروزه‌ای و جزئیات آجری و برنجی */
+body{background-color:var(--canvas);background-image:radial-gradient(circle at 1px 1px,rgba(154,112,57,.10) 1px,transparent 1.5px);background-size:24px 24px}
+.demo-strip{background:#153f36;color:#f7ecd6;border-bottom:2px solid #c8944d}
+.demo-strip.warn{background:#7a4a2d;color:#fff4df}
+.demo-strip.ok{background:#124c40}
+.topbar{background:rgba(19,63,54,.97);border-bottom:3px solid #c8944d;box-shadow:0 8px 22px rgba(43,34,20,.12);color:#fff8e9}
+.brand strong{color:#fff8e9}.brand small{color:#d6c8aa}
+.brandmark{background:linear-gradient(145deg,#d39b4d,#b95e3b);border:1px solid rgba(255,245,220,.55);box-shadow:inset 0 0 0 3px rgba(255,245,220,.12)}
+.toplinks{color:#e5d9bd}.toplinks a:hover,.toplinks a.active{color:#f0bf72}
+.topbar .icon-button{background:rgba(255,250,240,.10);border-color:rgba(255,250,240,.24);color:#fff8e9}
+.topbar .voice-button{background:rgba(226,241,228,.16);border-color:rgba(226,241,228,.25);color:#e8f2df}
+.topbar .user-chip{color:#fff8e9}.topbar .user-avatar{background:#e5d3ac;color:#124c40}
+.topbar .btn-primary{background:#d49a4c;color:#2b291f}.topbar .btn-primary:hover{background:#e2ac5c}
+.layout{position:relative}
+.sidebar{background:linear-gradient(180deg,#fffaf0,#f7edd9);border-color:#e1cfae;border-top:3px solid #c8944d;box-shadow:0 12px 28px rgba(73,50,24,.08)}
+.side-label{color:#8a6b43}.nav-link{color:#5e594a}.nav-link:hover{background:#f1e5ce;color:var(--green-dark)}
+.nav-link.active{background:#e1eee2;color:var(--green-dark);box-shadow:inset -3px 0 #bb7644}
+.sidebar-note{background:#f4ebd9;border-color:#e4d3b5;color:#75664f}.sidebar-note strong{color:#28483e}
+.page-head .eyebrow{color:#a36a36}.page-head h1{color:#203b32}
+.home-hero{position:relative;overflow:hidden;padding:25px 22px 6px;border:1px solid #e2cfad;border-radius:24px;background-color:#fbf2df;background-image:radial-gradient(circle at 12px 12px,rgba(176,119,54,.13) 1.5px,transparent 2px),radial-gradient(circle at 36px 36px,rgba(23,102,87,.09) 1.5px,transparent 2px),linear-gradient(135deg,#fff9ec,#efe0c3);background-size:48px 48px,48px 48px,auto;box-shadow:0 14px 32px rgba(73,50,24,.10)}
+.home-hero>*{position:relative}.home-kicker{color:#a76335}.home-hero h1{color:#173f35}.home-hero p{color:#615744}
+.home-3d{max-width:620px;height:330px;margin-top:14px;border-radius:20px;background:radial-gradient(ellipse at center,#fff9ec 0%,rgba(255,249,236,.72) 50%,rgba(221,194,147,.22) 100%);border:1px solid rgba(180,139,78,.22)}
+.home-3d canvas{border-radius:20px}
+.view-tag,.feature-chip{background:#e5eee0;color:#245646}.view-copy h2{color:#243d32}.view-box{box-shadow:0 12px 26px rgba(73,50,24,.12)}
+.panel,.match-preview,.market-3d,.listing-card,.request-card,.deal-card,.match-card,.assistant-shell,.notification-item,.stat-card{background:var(--paper);border-color:var(--line)}
+.panel,.match-preview,.market-3d,.deal-card,.stat-card{box-shadow:var(--shadow)}
+.panel-head h2,.match-preview-top h2{color:#25483d}
+.listing-card:hover{border-color:#c99b64;box-shadow:0 14px 30px rgba(73,50,24,.13)}
+.listing-cover,.item-symbol,.stat-icon,.assistant-avatar{background:#e5eee0;color:#176657}
+.listing-price strong,.score-pill,.tag-trust{color:#145347}
+.match-card{background:#fffdf7}.match-reason{background:#f7efdf;border-color:#e7d9c0;color:#655b49}
+.request-detail{background:#fff0d9;color:#80552c}.category-chip{background:#fffaf0;border-color:#e5d5bb;color:#605947}
+.category-chip.active{background:#176657;border-color:#176657;color:#fff8e9}
+.btn-primary{background:#176657}.btn-primary:hover{background:#0c493e}
+.btn-light{background:#fffaf0;border-color:#e3d3b7}.btn-light:hover{background:#f4ead8}
+.btn-quiet{background:#e4eee1;color:#145347}.btn-quiet:hover{background:#d7e7d2}
+.text-link{color:#176657}.tag{background:#f1eadb;color:#655b49}.tag-market{background:#eceee0;color:#475c38}
+.offer-badge.urgent{background:#f8e6d9;color:#9c4934}.offer-badge.pre{background:#f4ecd8;color:#80602f}
+.urgent-panel{border-top:3px solid #c47b3d}.match-preview{border-top:3px solid #176657}
+.node-stage{background:linear-gradient(145deg,#164c40,#1a7561 60%,#b87943);border:1px solid rgba(201,148,77,.45)}
+.map-stage{border-color:#dcc7a1;box-shadow:inset 0 0 0 4px rgba(255,249,236,.45)}
+.map-info,.legal-note{background:#f8f0df;border-color:#e5d5bb;color:#665b49}
+.map-info strong,.legal-note strong{color:#26483d}.legal-note{border-right-color:#b87442}
+.map-btn,.map-plot{background:#fffaf0;border-color:#e5d5bb}.map-plot:hover,.map-btn:hover{border-color:#176657;color:#0c493e}
+.map-plot.taken{background:#eee4d1;color:#81745f}
+.form-control,.search-box,.select-control,.chat-form input{background:#fffdf8;border-color:#e3d3b7;color:#24352e}
+.form-control:focus,.chat-form input:focus{border-color:#176657}
+.file-drop{background:#f8f1e2;border-color:#d5bd94;color:#145347}.entry-preview{background:#fbf5e9;border-color:#e5d5bb}
+.assistant-head{border-color:#e5d5bb}.chat-messages{background:#f8f2e6}.bubble.ai{background:#fffdf8;border-color:#e5d5bb}.bubble.user{background:#176657}
+.suggestion{background:#fffaf0;border-color:#e5d5bb}.suggestion:hover{border-color:#176657;color:#145347}
+.deal-current,.deal-offer,.review-item{background:#fffdf8;border-color:#e5d5bb}.deal-ship{background:#fff0d9;border-color:#ead7b7}.pledge-block{background:#fbf5e9;border-color:#e5d5bb}
+.welcome-layer{background:#f4ead8;color:#24352e}.welcome-stage{background:linear-gradient(180deg,#f8edd7,#dfc49a)}
+.welcome-stage::after{background:radial-gradient(120% 90% at 50% 40%,transparent 52%,rgba(66,43,19,.24)),repeating-linear-gradient(45deg,rgba(255,248,231,.05) 0 2px,transparent 2px 24px)}
+.welcome-panel{background:rgba(255,250,240,.96);border-top:3px solid #c8944d;box-shadow:0 -12px 32px rgba(73,50,24,.10)}
+.welcome-brand,.welcome-link{color:#a76335}.welcome-title{color:#173f35}.welcome-note{color:#5d5648}
+.welcome-greeting{background:#e5eee0;border-color:#d5dfc9;color:#145347}.welcome-daily{background:#f6ecd7;border-color:#dec79e;color:#79582f}
+.welcome-btn{background:#176657}.welcome-btn:hover{background:#0c493e}.welcome-btn-ghost{background:#fffaf0;color:#145347;border-color:#dfcfb0}
+.bazaar-bubble{border-color:#d9c49d;box-shadow:0 12px 28px rgba(63,44,22,.20)}.bazaar-bubble em{color:#176657}
+.mobile-nav{background:rgba(255,250,240,.97);border-top-color:#ddc9a7;box-shadow:0 -8px 24px rgba(73,50,24,.08)}
+.mobile-nav .nav-link.active{background:#e5eee0;color:#145347}
+.modal-backdrop{background:rgba(32,43,34,.52)}.modal{background:#fffaf0;border:1px solid #e5d5bb}
+.toast{background:#153f36;border:1px solid rgba(230,199,143,.38)}
+.page-footer{color:#8d8069}
+@media(max-width:650px){.home-hero{padding:19px 14px 4px;border-radius:20px}.home-3d{height:275px}.topbar .brand strong{color:#fff8e9}.welcome-panel{padding-left:16px;padding-right:16px}.welcome-title{font-size:21px}}
+@media(prefers-reduced-motion:reduce){.listing-card{will-change:auto}}

@@ -416,7 +416,7 @@ function paintChrome() {
 /* ---------- اجزای صفحه ---------- */
 
 function header(title, subtitle, button = '') {
-  return `<div class="page-head"><div><div class="eyebrow">bazare hooshmand · ${mode === 'supabase' ? 'نسخهٔ متصل' : 'نسخهٔ نمایشی'}</div><h1>${title}</h1><p>${subtitle}</p></div>${button}</div>`;
+  return `<div class="page-head"><div><div class="eyebrow">بازار هوشمند · ${mode === 'supabase' ? 'نسخهٔ متصل' : 'نسخهٔ نمایشی'}</div><h1>${title}</h1><p>${subtitle}</p></div>${button}</div>`;
 }
 
 function itemCard(item) {
@@ -578,7 +578,7 @@ function renderHome() {
       <div class="listing-stack">${urgentOffers.length ? urgentOffers.map(itemCard).join('') : '<div class="empty-state"><strong>هنوز عرضهٔ فوری یا تولیدکننده‌ای ثبت نشده</strong>اولین محصول مازاد یا برداشتت را با نوع عرضهٔ «فروش فوری» یا «پیش‌فروش» ثبت کن تا اینجا دیده شود.</div>'}</div>
     </section>`;
   return `<section class="home-hero">
-    <div class="home-kicker">bazare hooshmand · خرید و فروش محلی</div>
+    <div class="home-kicker">بازار هوشمند · خرید و فروش محلی</div>
     <h1>بازار هوشمند، شفاف و بی‌واسطه</h1>
     <p>محصول مازاد و برداشتت را قبل از هدررفت، مستقیم و با قیمت شفاف بفروش؛ خریدار هم بدون واسطهٔ گران از تولیدکنندهٔ محلی می‌خرد.</p>
     <div class="home-actions">
@@ -779,7 +779,7 @@ function renderNotifications() {
   return `${header('اعلان‌ها', 'به‌روزرسانی‌های مربوط به کالاها، درخواست‌ها و معاملات.', `<button class="btn btn-light" data-action="mark-read">خوانده‌شده کردن همه</button>`)}
   <div class="notification-list">${state.notifications.length ? state.notifications.map((n) => `<article class="notification-item ${n.read ? 'read' : 'unread'}">
       <span class="notification-dot"></span>
-      <div><strong>${escapeHtml(toFaDigits(n.text))}</strong><p>${mode === 'supabase' ? 'از سرور bazare hooshmand' : 'نمونهٔ نمایشی · فقط در این مرورگر'}</p><time>${escapeHtml(formatTime(n.createdAt))}</time></div>
+      <div><strong>${escapeHtml(toFaDigits(n.text))}</strong><p>${mode === 'supabase' ? 'از سرور بازار هوشمند' : 'نمونهٔ نمایشی · فقط در این مرورگر'}</p><time>${escapeHtml(formatTime(n.createdAt))}</time></div>
     </article>`).join('') : '<div class="empty-state"><strong>اعلانی نیست</strong>وقتی کالای مرتبط با درخواست تو ثبت شود، اینجا نمایش داده می‌شود.</div>'}</div>`;
 }
 
@@ -819,7 +819,7 @@ function renderAccount() {
     ? 'با ایمیل و رمز عبور وارد شو. برای ساخت حساب جدید، نام کسب‌وکار یا نام خودت را هم وارد کن.'
     : 'حالت نمایشی: هر ایمیل و رمز عبوری پذیرفته می‌شود و هیچ داده‌ای به سرور نمی‌رود.';
 
-  return `${header('ورود به bazare hooshmand', 'برای ثبت کالا، درخواست و معامله به حساب نیاز داری.')}
+  return `${header('ورود به بازار هوشمند', 'برای ثبت کالا، درخواست و معامله به حساب نیاز داری.')}
   <div class="content-grid">
     <section class="panel">
       <div class="panel-head"><h2>ورود</h2></div>
