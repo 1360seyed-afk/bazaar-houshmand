@@ -1,4 +1,5 @@
 import { api, mode, feeRate, feeBreakdown, computeMatches, marketStats, pledgedSum } from './api.js';
+import { VAPID_PUBLIC_KEY } from './config.js';
 import { mountHeroScene, unmountHeroScene } from './scene.js';
 import { initWelcome } from './welcome.js';
 import { buildCover, buildContent, editMedia, inferCategory } from './content.js';
@@ -39,7 +40,12 @@ const state = {
   category: 'همه',
   marketMode: 'all',
   cityFilter: 'همه',
-  sort: 'new'
+  sort: 'new',
+  marketItems: null,
+  marketOffset: 0,
+  marketHasMore: true,
+  marketLoading: false,
+  assistantPending: false
 };
 
 const page = document.getElementById('page');
@@ -100,6 +106,7 @@ function groupPledgeBlock(item) {
   const percent = target > 0 ? Math.min(100, Math.round(reserved / target * 100)) : 0;
   const mine = state.user && state.pledges.some((p) => p.listingId === item.id && p.buyerId === state.user.id && p.status === 'pledged');
   const isOwner = item.ownerId === state.user?.id;
+  const remaining = Math.max(0, target - reserved);
   return `<div class="pledge-block">
     <div class="pledge-bar"><span style="width:${percent}%"></span></div>
     <div class="pledge-meta">رزرو خریداران: <strong>${faNumber(reserved)}</strong> از <strong>${faNumber(target)}</strong> ${escapeHtml(item.unit)} (${faNumber(percent)}٪ از هدف)</div>
@@ -290,16 +297,39 @@ function dedupeChatHistory(entries) {
   return clean.slice(-40);
 }
 
-function askAssistant(question) {
+function saveChat() {
+  try { localStorage.setItem(CHAT_KEY, JSON.stringify(state.chat.slice(-40))); } catch { /* بی‌اهمیت */ }
+}
+
+/* اول پاسخ محلی ساخته می‌شود تا کاربر منتظر نماند؛ اگر Edge Function دستیار فعال باشد،
+   همان پیام با پاسخ مدل زبانی جایگزین می‌شود. */
+async function askAssistant(question) {
   const text = String(question || '').trim();
   if (!text) return;
-  const answer = assistantAnswer(text);
+  const local = assistantAnswer(text);
   state.chat.push({ role: 'user', text });
-  state.chat.push({ role: 'ai', text: answer });
-  try { localStorage.setItem(CHAT_KEY, JSON.stringify(state.chat.slice(-40))); } catch { /* بی‌اهمیت */ }
+  state.chat.push({ role: 'ai', text: local });
+  state.assistantPending = true;
+  saveChat();
   render();
   document.getElementById('assistantInput')?.focus();
-  speak(answer.replace(/\n+/g, ' ').slice(0, 240));
+  try {
+    const reply = await api.askAssistantRemote(state.chat.slice(-12).map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text })));
+    const last = state.chat[state.chat.length - 1];
+    if (reply?.answer && last?.role === 'ai') {
+      last.text = reply.answer;
+      last.source = 'ai';
+      state.assistantPending = false;
+      saveChat();
+      render();
+      speak(reply.answer.replace(/\n+/g, ' ').slice(0, 240));
+      return;
+    }
+  } catch { /* دستیار سرور پاسخ نداد؛ پاسخ محلی می‌ماند */ }
+  state.assistantPending = false;
+  saveChat();
+  render();
+  speak(local.replace(/\n+/g, ' ').slice(0, 240));
 }
 
 function stopVoice() {
@@ -418,6 +448,7 @@ function itemCard(item) {
         ${deliveryRangeTag(item)}
       </div>
       <button class="btn btn-light btn-small" data-action="deal" data-listing="${escapeHtml(item.id)}">پیشنهاد قیمت</button>
+      <button class="btn btn-quiet btn-small" data-action="report-listing" data-item="${escapeHtml(item.id)}" aria-label="گزارش تخلف این کالا">گزارش</button>
     </div>
     ${marketAverageChip(item)}
     ${groupPledgeBlock(item)}
@@ -476,10 +507,22 @@ function dealCoordinationHtml(deal) {
   return `<div class="deal-ship"><strong>هماهنگی ارسال و تحویل</strong><span>مقدار، هزینهٔ حمل، زمان و محل تحویل را مستقیم با ${role} جمع می‌کنید.</span>${phoneBlock}</div>`;
 }
 
+/* تأیید تحویل: خریدار بعد از دریافت کالا تأیید می‌کند و امتیازدهی بعد از آن باز می‌شود */
+function dealDeliveryBlock(deal) {
+  if (deal.status !== 'accepted') return '';
+  const isBuyer = deal.buyerId === state.user?.id;
+  if (isBuyer && !deal.deliveredAt) {
+    return `<div class="deal-ship"><strong>تحویل کالا</strong><span>وقتی کالا را گرفتی، تحویل را تأیید کن تا امتیازدهی باز شود.</span><button class="btn btn-primary btn-small" data-action="confirm-delivery" data-deal="${escapeHtml(deal.id)}">تحویل گرفتم</button></div>`;
+  }
+  if (deal.deliveredAt) return `<span class="tag tag-trust">تحویل تأیید شد · ${escapeHtml(formatTime(deal.deliveredAt))}</span>`;
+  return '';
+}
+
 function dealReviewPrompt(deal) {
   if (deal.status !== 'accepted' || deal.buyerId !== state.user?.id) return '';
   const already = state.reviews.some((r) => r.dealId === deal.id && r.buyerId === state.user.id);
   if (already) return '<p class="deal-note">امتیاز تو برای فروشندهٔ این معامله ثبت شده است؛ سپاس.</p>';
+  if (!deal.deliveredAt) return '<p class="deal-note">بعد از دریافت کالا می‌توانی امتیاز بدهی؛ اول تحویل را تأیید کن.</p>';
   return `<button class="btn btn-quiet btn-small review-button" data-action="review-deal" data-deal="${escapeHtml(deal.id)}">ثبت امتیاز و نظر دربارهٔ فروشنده</button>`;
 }
 
@@ -500,6 +543,7 @@ function renderDealCard(deal) {
     <div class="deal-history">${offers.map((offer) => `<div class="deal-offer"><div><strong>${offer.offeredBy === state.user?.id ? 'پیشنهاد شما' : 'پیشنهاد طرف مقابل'}</strong><span>${faNumber(offer.unitPrice)} تومان / ${escapeHtml(unit)} · ${faNumber(offer.quantity)} ${escapeHtml(unit)}</span>${offer.message ? `<small>${escapeHtml(offer.message)}</small>` : ''}</div><span class="offer-state ${offer.status}">${offer.status === 'pending' ? 'منتظر پاسخ' : offer.status === 'accepted' ? 'پذیرفته شد' : offer.status === 'rejected' ? 'رد شد' : 'پاسخ داده شد'}</span></div>`).join('')}</div>
     ${isRecipient ? `<div class="deal-actions"><button class="btn btn-primary btn-small" data-action="accept-deal" data-deal="${escapeHtml(deal.id)}">پذیرش قیمت نهایی</button><button class="btn btn-light btn-small" data-action="counter-deal" data-deal="${escapeHtml(deal.id)}">پیشنهاد قیمت متقابل</button><button class="btn btn-quiet btn-small" data-action="reject-deal" data-deal="${escapeHtml(deal.id)}">رد پیشنهاد</button></div>` : ''}
     ${dealCoordinationHtml(deal)}
+    ${dealDeliveryBlock(deal)}
     ${dealReviewPrompt(deal)}
     ${deal.status === 'proposed' ? '<p class="deal-note">با پذیرش، قیمت توافقی و کارمزد نهایی ثبت می‌شود؛ پرداخت آنلاین در این نسخه فعال نیست.</p>' : ''}
   </article>`;
@@ -571,33 +615,83 @@ function renderHome() {
   ${legalNote()}`;
 }
 
-function listingsForView() {
-  const search = state.marketSearch.toLowerCase();
-  const modeOk = (x) => {
-    if (state.marketMode === 'surplus') return x.saleKind === 'surplus';
-    if (state.marketMode === 'preharvest') return x.saleKind === 'preharvest';
-    if (state.marketMode === 'producer') return x.sellerType === 'producer';
-    if (state.marketMode === 'service') return x.category === 'خدمات و کار محلی';
-    return true;
+/* ---------- بازار: جست‌وجو و صفحه‌بندی از سمت پایگاه‌داده ---------- */
+
+const MARKET_PAGE = 20;
+let marketSearchTimer = null;
+
+/* فیلترهای بازار؛ همان چیزی که به RPC search_listings داده می‌شود. */
+function marketFilters() {
+  const mode = state.marketMode;
+  return {
+    search: state.marketSearch.trim(),
+    category: mode === 'service' ? 'خدمات و کار محلی' : state.category === 'همه' ? null : state.category,
+    city: state.cityFilter === 'همه' ? null : state.cityFilter,
+    saleKind: mode === 'surplus' || mode === 'preharvest' ? mode : null,
+    sellerType: mode === 'producer' ? 'producer' : null
   };
-  let items = state.listings
-    .filter((x) => state.category === 'همه' || x.category === state.category)
-    .filter((x) => state.cityFilter === 'همه' || x.city === state.cityFilter)
-    .filter(modeOk)
-    .filter((x) => `${x.title} ${x.category} ${x.city} ${x.ownerName}`.toLowerCase().includes(search));
-  if (state.sort === 'price-up') items = [...items].sort((a, b) => a.price - b.price);
-  if (state.sort === 'price-down') items = [...items].sort((a, b) => b.price - a.price);
-  if (state.sort === 'urgent') items = [...items].sort((a, b) => (daysLeft(a.expiresAt) ?? 999) - (daysLeft(b.expiresAt) ?? 999));
-  if (state.sort === 'producer') items = [...items].sort((a, b) => ((b.sellerType === 'producer') - (a.sellerType === 'producer')) || a.price - b.price);
-  if (state.sort === 'near' && state.cityFilter !== 'همه') items = [...items].sort((a, b) => a.price - b.price);
-  return items;
+}
+
+/* مرتب‌سازی روی همان صفحه‌هایی که از سرور آمده‌اند انجام می‌شود. */
+function sortMarketItems(items) {
+  const sorted = [...items];
+  if (state.sort === 'price-up') sorted.sort((a, b) => a.price - b.price);
+  if (state.sort === 'price-down') sorted.sort((a, b) => b.price - a.price);
+  if (state.sort === 'urgent') sorted.sort((a, b) => (daysLeft(a.expiresAt) ?? 999) - (daysLeft(b.expiresAt) ?? 999));
+  if (state.sort === 'producer') sorted.sort((a, b) => ((b.sellerType === 'producer') - (a.sellerType === 'producer')) || a.price - b.price);
+  if (state.sort === 'near' && state.cityFilter !== 'همه') sorted.sort((a, b) => a.price - b.price);
+  return sorted;
+}
+
+/* تا وقتی صفحهٔ اول بازار نرسیده، همان دادهٔ بارگذاری‌شده نمایش داده می‌شود. */
+function listingsForView() {
+  return sortMarketItems(state.marketItems || state.listings);
+}
+
+async function loadMarket({ reset = true } = {}) {
+  if (state.marketLoading) return;
+  if (!reset && !state.marketHasMore) return;
+  state.marketLoading = true;
+  if (reset) {
+    state.marketOffset = 0;
+    state.marketHasMore = true;
+  }
+  try {
+    const rows = await api.searchListings({ ...marketFilters(), limit: MARKET_PAGE, offset: reset ? 0 : state.marketOffset });
+    state.marketItems = reset ? rows : [...(state.marketItems || []), ...rows];
+    state.marketOffset = (reset ? 0 : state.marketOffset) + rows.length;
+    state.marketHasMore = rows.length === MARKET_PAGE;
+    state.error = '';
+  } catch (error) {
+    state.error = error.message;
+    if (reset) state.marketItems = [];
+    state.marketHasMore = false;
+  } finally {
+    state.marketLoading = false;
+    paintMarket();
+  }
+}
+
+/* اگر کاربر در حال تایپ در کادر جست‌وجو است، کل صفحه از نو ساخته نمی‌شود تا متن و فوکوس نپرد. */
+function paintMarket() {
+  const box = document.getElementById('marketResults');
+  if (box) box.innerHTML = marketResultsHtml();
+  if (state.view === 'market') mountMarketNodes(listingsForView(), openDealForNode);
+  if (document.activeElement?.id !== 'marketSearch') render();
+}
+
+function marketResultsHtml() {
+  const items = listingsForView();
+  const more = state.marketItems && (state.marketHasMore || state.marketLoading)
+    ? `<div class="market-more"><button class="btn btn-light" type="button" data-action="load-more"${state.marketLoading ? ' disabled' : ''}>${state.marketLoading ? 'در حال بارگذاری…' : 'بیشتر ببین'}</button></div>`
+    : '';
+  return `<div class="listing-stack" id="listingResults">${items.length
+    ? items.map(itemCard).join('')
+    : `<div class="empty-state"><strong>${state.marketLoading ? 'در حال بارگذاری بازار…' : 'موردی پیدا نشد'}</strong>واژهٔ دیگری جست‌وجو کن یا دسته‌بندی و شهر را تغییر بده.</div>`}</div>${more}`;
 }
 
 function listingResultsHtml() {
-  const items = listingsForView();
-  return items.length
-    ? items.map(itemCard).join('')
-    : '<div class="empty-state"><strong>موردی پیدا نشد</strong>واژهٔ دیگری جست‌وجو کن یا دسته‌بندی را تغییر بده.</div>';
+  return marketResultsHtml();
 }
 
 function renderMarket() {
@@ -623,7 +717,7 @@ function renderMarket() {
     </select>
   </div>
   <div class="category-row">${['همه', ...CATEGORIES].map((c) => `<button class="category-chip${c === state.category ? ' active' : ''}" data-category="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>
-  <div class="listing-stack" id="listingResults">${listingResultsHtml()}</div>
+  <div id="marketResults">${marketResultsHtml()}</div>
   ${legalNote()}`;
 }
 
@@ -652,16 +746,16 @@ function renderMatches() {
 function renderAssistant() {
   const messages = state.chat.length ? state.chat : [{
     role: 'ai',
-    text: 'سلام. من در این مرحله می‌توانم کالاها و درخواست‌های ثبت‌شده را با جست‌وجوی ساده در متن پیدا کنم؛ به مدل زبانی وصل نیستم. مثلاً بپرس: «برای خرید کارتن چه گزینه‌ای هست؟»'
+    text: 'سلام. پاسخ‌ها از دادهٔ همین بازار ساخته می‌شوند؛ اگر دستیار سرور فعال باشد، پرسش به مدل زبانی هم می‌رود. مثلاً بپرس: «برای خرید کارتن چه گزینه‌ای هست؟»'
   }];
   return `${header('دستیار انتخاب', 'برای مقایسهٔ گزینه‌های موجود سؤال بپرس؛ پاسخ‌ها از داده‌های همین بازار ساخته می‌شوند.')}
   <section class="assistant-shell">
     <div class="assistant-head">
       <div class="assistant-avatar">د</div>
-      <div><strong>دستیار بازار</strong><small>جست‌وجوی محلی · بدون اتصال به مدل زبانی</small></div>
+      <div><strong>دستیار بازار</strong><small id="assistantModeNote">${state.assistantPending ? 'در حال گرفتن پاسخ از سرور…' : 'پاسخ محلی · با فعال‌بودن دستیار سرور، پاسخ از مدل زبانی می‌آید'}</small></div>
       <span class="assistant-status">● ${mode === 'supabase' ? 'دادهٔ زنده' : 'دادهٔ نمایشی'}</span>
     </div>
-    <div class="chat-messages" id="chatMessages">${messages.map((m) => `<div class="bubble ${m.role === 'user' ? 'user' : 'ai'}">${escapeHtml(m.text)}</div>`).join('')}</div>
+    <div class="chat-messages" id="chatMessages">${messages.map((m) => `<div class="bubble ${m.role === 'user' ? 'user' : 'ai'}">${escapeHtml(m.text)}${m.source === 'ai' ? '<span class="bubble-source">از مدل زبانی · با دادهٔ زندهٔ بازار</span>' : ''}</div>`).join('')}</div>
     <div class="suggestions">
       <button class="suggestion" data-prompt="برای خرید کارتن چه گزینه‌ای هست؟">گزینه‌های خرید کارتن</button>
       <button class="suggestion" data-prompt="کدام کالاها در باغ ملک موجودند؟">کالاهای باغ ملک</button>
@@ -672,7 +766,7 @@ function renderAssistant() {
       <button class="btn btn-light mic-btn" type="button" id="assistantMic" data-action="voice" aria-label="پرسیدن با صدا" title="پرسیدن با صدا">${iconMic()}</button>
       <button class="btn btn-primary" type="submit">پرسیدن</button>
     </form>
-    <div class="assistant-disclaimer">این دستیار هنوز به مدل هوش مصنوعی وصل نیست. میکروفن از تشخیص گفتار خود مرورگر استفاده می‌کند و در Safari بهتر کار می‌کند. اتصال به مدل در مرحلهٔ سرور انجام می‌شود تا کلید API مخفی بماند.</div>
+    <div class="assistant-disclaimer">پاسخ اول از دادهٔ همین بازار ساخته می‌شود. اگر Edge Function دستیار با کلید مدل زبانی مستقر شده باشد، پاسخ همان پرسش از مدل و با دادهٔ زندهٔ بازار می‌آید. کلید API فقط در سرور است و در مرورگر نیست. میکروفن از تشخیص گفتار خود مرورگر استفاده می‌کند و در Safari بهتر کار می‌کند.</div>
   </section>`;
 }
 
@@ -697,7 +791,7 @@ function renderAccount() {
         <span class="tag tag-trust">${starsHtml(stats.avg)} ${stats.avg ? `${faNumber(Math.round(stats.avg * 10) / 10)} از ۵` : 'هنوز امتیازی نداری'} · ${faNumber(stats.reviews)} نظر</span>
         <span class="tag tag-trust">${faNumber(stats.sales)} فروش ثبت‌شده</span>
       </div>
-      <div class="form-actions"><button class="btn btn-light" data-action="signout">خروج از حساب</button></div>
+      <div class="form-actions"><button class="btn btn-quiet" type="button" data-action="enable-push">فعال‌کردن اعلان گوشی</button><button class="btn btn-light" data-action="signout">خروج از حساب</button></div>
       <p class="form-note">${mode === 'supabase' ? 'این حساب روی سرور بازار ساخته شده و بین دستگاه‌ها مشترک است.' : 'این یک ورود نمایشی است و روی سرور ذخیره نمی‌شود.'}</p>
     </section>
     <section class="panel">
@@ -806,8 +900,10 @@ function render() {
     unmountShowcase();
     unmountHeroScene('home3d');
   }
-  if (state.view === 'market') mountMarketNodes(listingsForView(), openDealForNode);
-  else unmountMarketNodes();
+  if (state.view === 'market') {
+    if (state.marketItems === null && !state.marketLoading && !state.loading) loadMarket({ reset: true });
+    mountMarketNodes(listingsForView(), openDealForNode);
+  } else unmountMarketNodes();
   if (state.view === 'assistant') {
     const box = document.getElementById('chatMessages');
     if (box) box.scrollTop = box.scrollHeight;
@@ -828,6 +924,8 @@ async function refresh() {
     const [user, data] = await Promise.all([api.getUser(), api.fetchData()]);
     state.user = user;
     state.listings = data.listings;
+    /* اگر فقط صفحهٔ اول بازار بار شده، با دادهٔ تازه از نو پر می‌شود؛ صفحه‌های بعدی دست نمی‌خورند. */
+    if (state.marketItems && state.marketOffset <= MARKET_PAGE) state.marketItems = null;
     state.requests = data.requests;
     state.notifications = data.notifications;
     state.deals = data.deals || [];
@@ -948,6 +1046,23 @@ function openReviewModal(deal) {
     </form>`);
 }
 
+function openReportModal(targetType, targetId, title) {
+  if (!state.user) {
+    showToast('برای ثبت گزارش اول وارد حساب شو.');
+    setView('account');
+    return;
+  }
+  showModal(`<div class="modal-head">
+      <div><h2 id="modalTitle">گزارش تخلف</h2><p>گزارش «${escapeHtml(title)}» — بعد از بررسی پشتیبانی رسیدگی می‌شود.</p></div>
+      <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
+    </div>
+    <form id="reportForm" data-type="${escapeHtml(targetType)}" data-target="${escapeHtml(targetId)}">
+      <div class="form-field full"><label for="reportReason">دلیل گزارش (۳ تا ۵۰۰ نویسه)</label><textarea class="form-control" id="reportReason" name="reason" minlength="3" maxlength="500" required placeholder="مثلاً قیمت واقعی نیست یا کالا وجود ندارد"></textarea></div>
+      <p class="form-note">گزارش تکراری برای همان مورد ثبت نمی‌شود.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">ثبت گزارش</button><button class="btn btn-light" type="button" data-action="close-modal">انصراف</button></div>
+    </form>`);
+}
+
 function dealComparisonText(price, reference, listing) {
   if (!Number.isFinite(reference) || reference < 0) return 'مبلغ کارمزد و جمع پرداختی با هر تغییر به‌روز می‌شود.';
   const difference = reference - price;
@@ -1064,6 +1179,7 @@ document.addEventListener('click', (event) => {
   if (categoryButton) {
     state.category = categoryButton.dataset.category;
     render();
+    loadMarket({ reset: true });
     return;
   }
 
@@ -1071,6 +1187,7 @@ document.addEventListener('click', (event) => {
   if (modeButton) {
     state.marketMode = modeButton.dataset.mode;
     render();
+    loadMarket({ reset: true });
     return;
   }
 
@@ -1168,6 +1285,11 @@ document.addEventListener('click', (event) => {
       .catch((error) => showToast(error.message));
   }
 
+  if (name === 'enable-push') {
+    enablePush().catch((error) => showToast(error.message || 'فعال‌کردن اعلان انجام نشد.'));
+    return;
+  }
+
   if (name === 'signout') {
     api.signOut().then(() => { state.user = null; showToast('از حساب خارج شدی.'); return refresh(); });
   }
@@ -1213,6 +1335,27 @@ document.addEventListener('click', (event) => {
   if (name === 'review-deal') {
     const deal = state.deals.find((item) => item.id === action.dataset.deal);
     if (deal) openReviewModal(deal);
+    return;
+  }
+
+  if (name === 'confirm-delivery') {
+    if (state.busy) return;
+    state.busy = true;
+    api.confirmDelivery(action.dataset.deal)
+      .then(async () => { showToast('تحویل ثبت شد؛ حالا می‌توانی به فروشنده امتیاز بدهی.'); await refresh(); })
+      .catch((error) => showToast(error.message))
+      .finally(() => { state.busy = false; });
+    return;
+  }
+
+  if (name === 'load-more') {
+    loadMarket({ reset: false });
+    return;
+  }
+
+  if (name === 'report-listing') {
+    const item = state.listings.find((x) => x.id === action.dataset.item);
+    if (item) openReportModal('listing', item.id, item.title);
     return;
   }
 
@@ -1401,6 +1544,25 @@ document.addEventListener('submit', async (event) => {
     return;
   }
 
+  if (form.id === 'reportForm') {
+    event.preventDefault();
+    if (state.busy) return;
+    const data = new FormData(form);
+    const reason = String(data.get('reason') || '').trim();
+    if (reason.length < 3 || reason.length > 500) { showToast('دلیل گزارش باید ۳ تا ۵۰۰ نویسه باشد.'); return; }
+    state.busy = true;
+    try {
+      await api.submitReport({ targetType: form.dataset.type, targetId: form.dataset.target, reason });
+      closeModal();
+      showToast('گزارش ثبت شد؛ پشتیبانی بررسی می‌کند. سپاس.');
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      state.busy = false;
+    }
+    return;
+  }
+
   if (form.id === 'profileForm') {
     event.preventDefault();
     if (state.busy) return;
@@ -1472,9 +1634,8 @@ document.addEventListener('input', (event) => {
   }
   if (event.target.id === 'marketSearch') {
     state.marketSearch = event.target.value;
-    const results = document.getElementById('listingResults');
-    if (results) results.innerHTML = listingResultsHtml();
-    if (state.view === 'market') mountMarketNodes(listingsForView(), openDealForNode);
+    clearTimeout(marketSearchTimer);
+    marketSearchTimer = setTimeout(() => loadMarket({ reset: true }), 300);
     return;
   }
   if (event.target.id === 'dealQuantity' || event.target.id === 'dealPrice') {
@@ -1510,6 +1671,7 @@ document.addEventListener('change', async (event) => {
   if (event.target.id === 'cityFilter') {
     state.cityFilter = event.target.value;
     render();
+    loadMarket({ reset: true });
     return;
   }
   if (event.target.id === 'sortListings') {
@@ -1549,6 +1711,47 @@ window.addEventListener('hashchange', () => {
 });
 
 /* ---------- شروع ---------- */
+
+/* ---------- اعلان گوشی (Web Push) ---------- */
+
+function urlBase64ToUint8Array(base64Text) {
+  const padding = '='.repeat((4 - (String(base64Text).length % 4)) % 4);
+  const raw = atob((String(base64Text) + padding).replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/* درخواست اجازه، ساخت اشتراک با کلید عمومی و ثبت آن برای همین کاربر.
+   کلید خصوصی فقط در Edge Function است، پس ارسال اعلان از سرور انجام می‌شود. */
+async function enablePush() {
+  if (!VAPID_PUBLIC_KEY) {
+    showToast('کلید Web Push در js/config.js تنظیم نشده؛ تا آن موقع اعلان داخل برنامه کار می‌کند.');
+    return;
+  }
+  if (!state.user) {
+    showToast('برای فعال‌کردن اعلان گوشی اول وارد حساب شو.');
+    setView('account');
+    return;
+  }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    showToast('این مرورگر اعلان گوشی را پشتیبانی نمی‌کند؛ در iPhone اول برنامه را به صفحهٔ خانه اضافه کن.');
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    showToast('اجازهٔ اعلان داده نشد؛ از تنظیمات مرورگر می‌شود بازش کرد.');
+    return;
+  }
+  const registration = await navigator.serviceWorker.ready;
+  const existing = await registration.pushManager.getSubscription();
+  const subscription = existing || await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+  });
+  await api.registerPush(subscription.toJSON());
+  showToast('اعلان گوشی فعال شد؛ اعلان تازه روی گوشی هم می‌آید.');
+}
 
 function openWelcomeAccount({ name } = {}) {
   setView('account');

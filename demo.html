@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7f6">
+  <title>دموی تصویری بازار هوشمند</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root{
+      --ink:#172824;--muted:#6e7d78;--line:#e5ebe8;--paper:#fff;--canvas:#f5f7f6;
+      --green:#147d68;--green-dark:#0c5f50;--mint:#e8f5f0;--orange:#dc8c45;--orange-pale:#fff4e8;
+      --shadow:0 12px 34px rgba(31,60,52,.10);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--canvas);color:var(--ink);font-family:Tahoma,"Segoe UI",Arial,sans-serif;line-height:1.7}
+    .dm-head{max-width:1080px;margin:0 auto;padding:22px 20px 8px;display:flex;align-items:center;gap:12px}
+    .dm-brand{width:44px;height:44px;border-radius:15px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:21px;font-weight:800;flex:none}
+    .dm-head strong{display:block;font-size:16px}
+    .dm-head small{color:var(--muted);font-size:11.5px}
+    .dm-main{max-width:1080px;margin:0 auto;padding:10px 20px 60px;display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px;align-items:start}
+    @media (max-width:860px){.dm-main{grid-template-columns:1fr;gap:18px}}
+
+    /* قاب گوشی */
+    .dm-phone{position:relative;background:#12211d;border-radius:40px;padding:12px 10px 16px;box-shadow:0 24px 60px rgba(18,33,29,.22);width:100%;max-width:340px;margin:0 auto}
+    .dm-notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:86px;height:18px;background:#12211d;border-radius:0 0 14px 14px;z-index:3}
+    .dm-status{display:flex;justify-content:space-between;color:#dff3ec;font-size:10px;padding:2px 16px 8px}
+    .dm-screen{background:var(--canvas);border-radius:30px;min-height:540px;max-height:540px;overflow:hidden;padding:14px 12px 10px;display:flex;flex-direction:column;gap:10px}
+
+    /* اجزای کوچک داخل صفحه */
+    .p-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .p-head strong{font-size:13px}
+    .p-pill{background:var(--mint);color:var(--green-dark);border-radius:99px;padding:2px 8px;font-size:9px;font-weight:700}
+    .p-hero{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center}
+    .p-hero span{font-size:9px;color:var(--green);font-weight:700}
+    .p-hero h3{margin:4px 0 8px;font-size:15px;line-height:1.5}
+    .p-actions{display:flex;gap:6px;justify-content:center}
+    .p-btn{background:#fff;border:1px solid var(--line);border-radius:9px;padding:5px 9px;font-size:9.5px;font-weight:700;color:var(--ink)}
+    .p-btn.p-primary{background:var(--green);border-color:var(--green);color:#fff}
+    .p-cube{background:linear-gradient(150deg,#0f5c4d,#1c9a7e);border-radius:16px;height:96px;display:grid;place-items:center;color:#eafff7;font-size:10px;position:relative;overflow:hidden}
+    .p-cube::before{content:"";position:absolute;width:64px;height:64px;border:2px solid rgba(234,255,247,.35);border-radius:14px;transform:rotate(18deg)}
+    .p-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px}
+    .p-panel strong{font-size:11.5px;display:block;margin-bottom:2px}
+    .p-panel p{margin:0;font-size:9.5px;color:var(--muted)}
+
+    .p-card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:9px;box-shadow:var(--shadow)}
+    .p-card-top{display:flex;gap:8px;align-items:center}
+    .p-thumb{width:54px;height:48px;border-radius:10px;object-fit:cover;flex:none;background:var(--mint)}
+    .p-card h4{margin:0;font-size:11.5px;line-height:1.45}
+    .p-price{font-size:10px;color:var(--green-dark);font-weight:700;white-space:nowrap}
+    .p-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+    .p-chip{background:var(--mint);color:var(--green-dark);border-radius:99px;padding:2px 7px;font-size:8.5px;font-weight:700}
+    .p-chip.warm{background:var(--orange-pale);color:#8a4c12}
+    .p-chip.line{background:#fff;border:1px solid var(--line);color:var(--muted)}
+    .p-share{display:flex;gap:4px;margin-top:7px}
+    .p-share span{flex:1;text-align:center;border:1px solid var(--line);border-radius:8px;padding:3px 0;font-size:8.5px;color:var(--muted)}
+    .p-share span.wa{background:#e8f8ef;color:#0f7a4a;border-color:#cfeddd}
+    .p-share span.tg{background:#eaf4fd;color:#1b74a8;border-color:#d3e8f7}
+
+    .p-search{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:7px 9px;font-size:9.5px;color:var(--muted)}
+    .p-search b{color:var(--ink);font-weight:700}
+    .p-more{background:var(--mint);color:var(--green-dark);border-radius:10px;text-align:center;padding:6px;font-size:9.5px;font-weight:700}
+
+    .p-modal{background:#fff;border:1px solid var(--line);border-radius:16px;padding:11px;display:grid;gap:7px}
+    .p-field{display:grid;gap:2px}
+    .p-field span{font-size:8.5px;color:var(--muted)}
+    .p-field b{background:#f7faf8;border:1px solid var(--line);border-radius:8px;padding:5px 7px;font-size:10px;font-weight:700}
+    .p-fees{display:grid;gap:3px;margin-top:2px}
+    .p-fee{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);border-bottom:1px dashed var(--line);padding-bottom:3px}
+    .p-fee b{color:var(--ink)}
+    .p-fee.total b{color:var(--green-dark)}
+
+    .p-offer{background:#fff;border:1px solid var(--line);border-radius:12px;padding:7px 8px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+    .p-offer strong{display:block;font-size:9.5px}
+    .p-offer small{color:var(--muted);font-size:8.5px}
+    .p-state{border-radius:99px;padding:2px 7px;font-size:8px;font-weight:700;white-space:nowrap}
+    .p-state.wait{background:var(--orange-pale);color:#8a4c12}
+    .p-state.ok{background:var(--mint);color:var(--green-dark)}
+
+    .p-progress{height:8px;background:#eef4f1;border-radius:99px;overflow:hidden;margin:6px 0}
+    .p-progress span{display:block;height:100%;background:linear-gradient(90deg,var(--green),#2bb391);border-radius:99px}
+
+    .p-chat{display:grid;gap:6px}
+    .p-bubble{background:#fff;border:1px solid var(--line);border-radius:12px;padding:7px 9px;font-size:9px;line-height:1.75;max-width:92%}
+    .p-bubble.me{background:var(--mint);border-color:#d6ece2;justify-self:end;color:var(--green-dark);font-weight:700}
+    .p-source{display:block;margin-top:4px;font-size:8px;color:var(--green-dark);opacity:.85}
+
+    .p-push{background:#fff;border:1px solid var(--line);border-radius:14px;padding:9px;display:flex;gap:8px;align-items:flex-start;box-shadow:var(--shadow)}
+    .p-push .p-brand{width:26px;height:26px;border-radius:9px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+    .p-push strong{display:block;font-size:10px}
+    .p-push p{margin:1px 0 0;font-size:9px;color:var(--muted)}
+
+    /* ستون توضیح */
+    .dm-side{background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 18px 16px;box-shadow:var(--shadow)}
+    .dm-step{font-size:10px;color:var(--green);font-weight:700;letter-spacing:.02em}
+    .dm-side h2{margin:6px 0 6px;font-size:19px;line-height:1.45}
+    .dm-side p{margin:0;color:#4d5f59;font-size:12px;line-height:1.9}
+    .dm-dots{display:flex;gap:5px;flex-wrap:wrap;margin:14px 0 12px}
+    .dm-dot{width:26px;height:5px;border-radius:99px;background:#e3ebe7;border:0;padding:0;cursor:pointer}
+    .dm-dot.on{background:var(--green)}
+    .dm-controls{display:flex;gap:8px;flex-wrap:wrap}
+    .dm-controls button{border:1px solid var(--line);background:#fff;border-radius:11px;padding:8px 13px;font-size:11.5px;font-weight:700;color:var(--ink);cursor:pointer}
+    .dm-controls button.main{background:var(--green);border-color:var(--green);color:#fff}
+    .dm-bar{height:4px;background:#eef4f1;border-radius:99px;margin:14px 0 0;overflow:hidden}
+    .dm-bar span{display:block;height:100%;width:0;background:var(--green);border-radius:99px}
+    .dm-note{margin:12px 0 0;font-size:10px;color:var(--muted);line-height:1.8}
+    .dm-flow{display:grid;gap:6px;margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
+    .dm-flow div{display:flex;gap:7px;font-size:10.5px;color:var(--muted)}
+    .dm-flow b{color:var(--ink)}
+  </style>
+</head>
+<body>
+  <header class="dm-head">
+    <span class="dm-brand">ب</span>
+    <div><strong>بازار هوشمند · دموی تصویری</strong><small>جریان کامل: ثبت کالا ← جست‌وجو ← چانه‌زنی ← توافق ← تحویل و امتیاز</small></div>
+  </header>
+
+  <main class="dm-main">
+    <div class="dm-phone">
+      <div class="dm-notch"></div>
+      <div class="dm-status"><span>۹:۴۱</span><span>▮▮▮ ⌁</span></div>
+      <div class="dm-screen" id="screen" aria-live="polite"></div>
+    </div>
+
+    <div class="dm-side">
+      <div class="dm-step" id="step">مرحلهٔ ۱ از ۹</div>
+      <h2 id="title">خانه: نجات محصول و خرید بی‌واسطه</h2>
+      <p id="caption"></p>
+      <div class="dm-dots" id="dots"></div>
+      <div class="dm-controls">
+        <button type="button" id="prev">مرحلهٔ قبل</button>
+        <button type="button" class="main" id="toggle">توقف</button>
+        <button type="button" id="next">مرحلهٔ بعد</button>
+      </div>
+      <div class="dm-bar"><span id="bar"></span></div>
+      <div class="dm-flow">
+        <div><b>کالا</b> عکس، دسته، مقدار، قیمت، نوع عرضه (عادی / فوری مازاد / پیش‌فروش برداشت)</div>
+        <div><b>خریدار</b> جست‌وجوی سمت پایگاه‌داده، صفحهٔ بیشتر، میانگین قیمت و امتیاز فروشنده</div>
+        <div><b>معامله</b> پیشنهاد قیمت، پیشنهاد متقابل، پذیرش یا رد؛ کارمزد ۲٪ از هر طرف</div>
+        <div><b>بعد از توافق</b> هماهنگی ارسال با شمارهٔ پنهان، تأیید تحویل، امتیاز و نظر</div>
+        <div><b>روی گوشی</b> نصب PWA، کار آفلاین، ثبت کالا با صدا و اعلان گوشی</div>
+      </div>
+      <p class="dm-note">این دمو فقط نمایش جریان کار است و به سرور وصل نیست؛ برای تجربهٔ واقعی، خود برنامه را در صفحهٔ خانه باز کن.</p>
+    </div>
+  </main>
+
+  <script>
+    const screens = [
+      {
+        title: 'خانه: نجات محصول و خرید بی‌واسطه',
+        caption: 'بالای خانه، محصول مازاد با مهلت فروش و عرضهٔ مستقیم تولیدکننده را نشان می‌دهد؛ خریدار همین‌جا می‌بیند چه چیزی دارد از دست می‌رود.',
+        html: `
+          <div class="p-head"><span class="p-pill">متصل به سرور</span><strong>بازار هوشمند</strong></div>
+          <div class="p-hero"><span>bazare hooshmand</span><h3>بازار هوشمند، شفاف و بی‌واسطه</h3>
+            <div class="p-actions"><span class="p-btn p-primary">＋ ثبت کالا</span><span class="p-btn">درخواست خرید</span></div>
+          </div>
+          <div class="p-cube">مدار سه‌بعدی کالاها</div>
+          <div class="p-panel"><strong>نجات محصول و خرید مستقیم</strong><p>۲ عرضهٔ فوری با مهلت · ۱ عرضهٔ پیش‌فروش برداشت</p></div>
+          <div class="p-card"><div class="p-card-top"><img class="p-thumb" src="assets/dates.jpg" alt=""><div><h4>خرمای کبکاب درجه یک</h4><span class="p-chips"><span class="p-chip warm">فوری · ۲ روز فرصت</span><span class="p-chip">مستقیم از تولیدکننده</span></span></div></div></div>`
+      },
+      {
+        title: 'بازار کالا: اعتماد و مقایسه قیمت روی هر کارت',
+        caption: 'هر کارت میانگین قیمت عرضه‌های هم‌دسته و هم‌شهر را نشان می‌دهد، امتیاز فروشنده را می‌آورد و دکمهٔ اشتراک‌گذاری در واتس‌اپ و تلگرام دارد.',
+        html: `
+          <div class="p-head"><span class="p-pill">۲۱ کالای فعال</span><strong>بازار کالا</strong></div>
+          <div class="p-card">
+            <div class="p-card-top"><img class="p-thumb" src="assets/dates.jpg" alt="">
+              <div><h4>خرمای کبکاب درجه یک</h4><span class="p-price">۱۴۵٬۰۰۰ تومان / کیلوگرم</span>
+                <div class="p-chips"><span class="p-chip">★ ۴٫۷ از ۵ · ۱۲ نظر</span><span class="p-chip">مبارکه</span></div>
+              </div>
+            </div>
+            <span class="p-chips"><span class="p-chip warm">۱۳٪ کمتر از میانگین</span></span>
+            <div class="p-share"><span class="wa">واتس‌اپ</span><span class="tg">تلگرام</span><span>کپی لینک</span></div>
+          </div>
+          <div class="p-card">
+            <div class="p-card-top"><img class="p-thumb" src="assets/cartons.jpg" alt="">
+              <div><h4>کارتن سه‌لایه، سایز متوسط</h4><span class="p-price">۸٬۵۰۰ تومان / عدد</span>
+                <div class="p-chips"><span class="p-chip">بسته‌بندی</span><span class="p-chip">ارسال تا ۳۰ کیلومتر</span></div>
+              </div>
+            </div>
+            <span class="p-chips"><span class="p-chip warm">۴۷٪ بیشتر از میانگین</span></span>
+            <div class="p-share"><span class="wa">واتس‌اپ</span><span class="tg">تلگرام</span><span>کپی لینک</span></div>
+          </div>`
+      },
+      {
+        title: 'جست‌وجوی فارسی سمت پایگاه‌داده، صفحه‌به‌صفحه',
+        caption: 'جست‌وجو با ایندکس trigram در خود Supabase انجام می‌شود، نه در مرورگر؛ هر بار ۲۰ کالا می‌آید و دکمهٔ «بیشتر ببین» صفحهٔ بعد را می‌آورد.',
+        html: `
+          <div class="p-head"><span class="p-pill">RPC search_listings</span><strong>بازار کالا</strong></div>
+          <div class="p-search"><b>⌕</b><span>خرما</span><span style="margin-right:auto">۲۰ نتیجه از سرور</span></div>
+          <div class="p-chips"><span class="p-chip">همه</span><span class="p-chip">مواد غذایی</span><span class="p-chip line">فروش فوری</span><span class="p-chip line">پیش‌فروش</span></div>
+          <div class="p-card"><div class="p-card-top"><img class="p-thumb" src="assets/dates.jpg" alt=""><div><h4>خرمای کبکاب درجه یک</h4><span class="p-price">۱۴۵٬۰۰۰ تومان / کیلوگرم</span></div></div></div>
+          <div class="p-card"><div class="p-card-top"><img class="p-thumb" src="assets/sugar.jpg" alt=""><div><h4>شکر سفید عمده</h4><span class="p-price">۴۲٬۰۰۰ تومان / کیلوگرم</span><div class="p-chips"><span class="p-chip">مواد اولیه</span></div></div></div></div>
+          <div class="p-more">بیشتر ببین ↓</div>`
+      },
+      {
+        title: 'پیشنهاد قیمت: تخفیف و کارمزد پیش از ارسال',
+        caption: 'خریدار مقدار و قیمت پیشنهادی می‌دهد و همان لحظه مبلغ کالا، کارمزد ۲٪ هر طرف، دریافتی فروشنده و پرداختی خودش را می‌بیند.',
+        html: `
+          <div class="p-modal">
+            <strong style="font-size:11px">پیشنهاد قیمت برای معامله</strong>
+            <span style="font-size:8.5px;color:var(--muted)">خرمای کبکاب · کارمزد نهایی ۲٪ از هر طرف</span>
+            <div class="p-field"><span>مقدار معامله (کیلوگرم)</span><b>۳۰۰</b></div>
+            <div class="p-field"><span>قیمت پیشنهادی هر واحد (تومان)</span><b>۱۳۲٬۰۰۰</b></div>
+            <div class="p-chips"><span class="p-chip">۹٪ تخفیف نسبت به آگهی</span></div>
+            <div class="p-fees">
+              <div class="p-fee"><span>مبلغ کالا</span><b>۳۹٬۶۰۰٬۰۰۰</b></div>
+              <div class="p-fee"><span>کارمزد فروشنده (۲٪)</span><b>۷۹۲٬۰۰۰</b></div>
+              <div class="p-fee"><span>کارمزد خریدار (۲٪)</span><b>۷۹۲٬۰۰۰</b></div>
+              <div class="p-fee"><span>دریافتی فروشنده</span><b>۳۸٬۸۰۸٬۰۰۰</b></div>
+              <div class="p-fee total"><span>پرداختی خریدار</span><b>۴۰٬۳۹۲٬۰۰۰</b></div>
+            </div>
+            <span class="p-btn p-primary" style="text-align:center">ارسال پیشنهاد</span>
+          </div>`
+      },
+      {
+        title: 'چانه‌زنی: پیشنهاد، پیشنهاد متقابل، پذیرش یا رد',
+        caption: 'هر دو طرف تاریخچهٔ پیشنهادها و وضعیت آن را می‌بینند. با پذیرش، قیمت توافقی ثبت می‌شود و همان مبنای کارمزد می‌ماند.',
+        html: `
+          <div class="p-head"><span class="p-pill">قیمت توافق‌شده</span><strong>چانه‌زنی و معاملات</strong></div>
+          <div class="p-offer"><div><strong>خریدار: ۱۳۲٬۰۰۰ / کیلوگرم</strong><small>۳۰۰ کیلوگرم · برای فروش عمده</small></div><span class="p-state">پاسخ داده شد</span></div>
+          <div class="p-offer"><div><strong>فروشنده: ۱۳۸٬۰۰۰ / کیلوگرم</strong><small>۳۰۰ کیلوگرم · تحویل در مزرعه</small></div><span class="p-state wait">منتظر پاسخ</span></div>
+          <div class="p-card"><div class="p-chips"><span class="p-chip">دریافتی فروشنده ۴۰٬۵۷۲٬۰۰۰</span><span class="p-chip">پرداختی خریدار ۴۲٬۲۲۸٬۰۰۰</span></div></div>
+          <div class="p-actions" style="justify-content:flex-start;flex-wrap:wrap"><span class="p-btn p-primary">پذیرش قیمت نهایی</span><span class="p-btn">پیشنهاد متقابل</span><span class="p-btn">رد پیشنهاد</span></div>`
+      },
+      {
+        title: 'پیش‌فروش گروهی روی برداشت آینده',
+        caption: 'چند خریدار مقدارشان را روی یک برداشت آینده رزرو می‌کنند؛ نوار پیشرفت نشان می‌دهد چقدر به هدف نزدیک شده و رزرو یک قول خرید است، نه پرداخت.',
+        html: `
+          <div class="p-head"><span class="p-pill">پیش‌فروش برداشت</span><strong>خرمای برداشت آبان</strong></div>
+          <div class="p-card">
+            <div class="p-card-top"><img class="p-thumb" src="assets/dates.jpg" alt=""><div><h4>رزرو خریداران</h4><span class="p-price">۳۲۰ از ۵۰۰ کیلوگرم</span></div></div>
+            <div class="p-progress"><span style="width:64%"></span></div>
+            <span class="p-chips"><span class="p-chip">۶۴٪ از هدف</span><span class="p-chip line">۵ خریدار</span><span class="p-chip line">آماده از ۱۵ آبان</span></span>
+            <div class="p-actions" style="justify-content:flex-start;margin-top:7px"><span class="p-btn p-primary">پیوستن به پیش‌فروش گروهی</span><span class="p-btn">تغییر رزرو من</span></div>
+          </div>
+          <div class="p-panel"><strong>چرا گروهی؟</strong><p>با رسیدن جمع رزروها به هدف، فروشنده بار را مستقیم بین خریداران تقسیم می‌کند؛ واسطه حذف می‌شود.</p></div>`
+      },
+      {
+        title: 'حساب من: اعتماد فروشنده، پروفایل و اعلان گوشی',
+        caption: 'میانگین امتیاز، تعداد نظر و فروش‌های ثبت‌شده اینجا دیده می‌شود؛ عکس و شمارهٔ هماهنگی ارسال پنهان است و اعلان گوشی از همین‌جا فعال می‌شود.',
+        html: `
+          <div class="p-head"><span class="p-pill">حساب واقعی</span><strong>نخلستان جنوب</strong></div>
+          <div class="p-chips"><span class="p-chip">★ ۴٫۷ از ۵ · ۱۲ نظر</span><span class="p-chip">۹ فروش ثبت‌شده</span></div>
+          <div class="p-card"><div class="p-chips"><span class="p-chip line">شمارهٔ هماهنگی ارسال: ثبت شده</span><span class="p-chip line">فقط طرف معاملهٔ پذیرفته‌شده می‌بیند</span></div>
+            <div class="p-chips" style="margin-top:6px"><span class="p-chip">عکس پروفایل فروشنده</span><span class="p-chip line">عکس در Storage</span></div></div>
+          <div class="p-push"><span class="p-brand">ب</span><div><strong>اعلان گوشی فعال شود</strong><p>با هر اعلان تازه روی گوشی خبر می‌شوی، حتی وقتی برنامه باز نیست.</p></div></div>
+          <div class="p-actions" style="justify-content:flex-start"><span class="p-btn p-primary">فعال‌کردن اعلان گوشی</span><span class="p-btn">خروج از حساب</span></div>`
+      },
+      {
+        title: 'دستیار: پاسخ محلی، و مدل زبانی از سرور',
+        caption: 'پاسخ اول از دادهٔ همین بازار ساخته می‌شود تا کاربر منتظر نماند؛ اگر Edge Function دستیار مستقر باشد، همان پیام با پاسخ مدل و دادهٔ زندهٔ بازار جایگزین می‌شود.',
+        html: `
+          <div class="p-head"><span class="p-pill">دستیار بازار</span><strong>پرسش از بازار</strong></div>
+          <div class="p-chat">
+            <div class="p-bubble me">برای خرید کارتن چه گزینه‌ای هست؟</div>
+            <div class="p-bubble">کارتن سه‌لایه سایز متوسط از «تأمین بسته‌بندی آریا» در باغ ملک، ۲٬۰۰۰ عدد موجود، ۸٬۵۰۰ تومان برای هر عدد. شرایط تحویل را پیش از معامله تأیید کن.<span class="p-source">از مدل زبانی · با دادهٔ زندهٔ بازار</span></div>
+            <div class="p-bubble me">خرمای کم‌آب‌تر هم هست؟</div>
+            <div class="p-bubble">در دادهٔ فعلی چیزی پیدا نشد؛ واژهٔ «خرمای کبکاب» یا دستهٔ «مواد غذایی» را جست‌وجو کن.</div>
+          </div>
+          <div class="p-chips"><span class="p-chip line">کلید API فقط در سرور</span><span class="p-chip line">سقف ۲۰ پرسش در دقیقه</span></div>`
+      },
+      {
+        title: 'بعد از توافق: ارسال، تأیید تحویل و امتیاز',
+        caption: 'بعد از پذیرش قیمت، دکمهٔ واتس‌اپ و شمارهٔ طرف مقابل باز می‌شود؛ خریدار بعد از دریافت کالا تحویل را تأیید می‌کند و بعد از آن امتیاز و نظر می‌دهد.',
+        html: `
+          <div class="p-push"><span class="p-brand">ب</span><div><strong>بازار هوشمند</strong><p>خریدار تحویل کالا را تأیید کرد؛ امتیاز تو ثبت شد.</p></div></div>
+          <div class="p-card">
+            <div class="p-chips"><span class="p-chip">توافق ثبت شد</span><span class="p-chip line">۱۳۸٬۰۰۰ تومان / کیلوگرم</span></div>
+            <div class="p-panel" style="margin-top:8px;border:0;padding:0">
+              <strong>هماهنگی ارسال و تحویل</strong><p>شمارهٔ فروشنده فقط برای طرف این معامله باز شد.</p>
+              <div class="p-actions" style="justify-content:flex-start;margin-top:7px"><span class="p-btn p-primary">پیام در واتس‌اپ</span><span class="p-btn">کپی شماره</span></div>
+            </div>
+          </div>
+          <div class="p-card"><div class="p-chips"><span class="p-chip">تحویل تأیید شد</span><span class="p-chip">★ ۵ از ۵</span></div>
+            <p style="margin:6px 0 0;font-size:9px;color:var(--muted)">«کیفیت خوب بود و سر وقت تحویل داد.» — خریدار باغ ملک</p></div>`
+      }
+    ];
+
+    const screen = document.getElementById('screen');
+    const titleEl = document.getElementById('title');
+    const captionEl = document.getElementById('caption');
+    const stepEl = document.getElementById('step');
+    const dotsEl = document.getElementById('dots');
+    const barEl = document.getElementById('bar');
+    const toggleEl = document.getElementById('toggle');
+    const DURATION = 5200;
+    let index = 0;
+    let timer = null;
+    let playing = true;
+
+    const faNumber = (n) => new Intl.NumberFormat('fa-IR').format(n);
+
+    function paint(nextIndex) {
+      index = (nextIndex + screens.length) % screens.length;
+      const current = screens[index];
+      screen.innerHTML = current.html;
+      titleEl.textContent = current.title;
+      captionEl.textContent = current.caption;
+      stepEl.textContent = `مرحلهٔ ${faNumber(index + 1)} از ${faNumber(screens.length)}`;
+      barEl.style.width = `${((index + 1) / screens.length) * 100}%`;
+      gridDots();
+    }
+
+    function gridDots() {
+      dotsEl.innerHTML = '';
+      screens.forEach((item, i) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `dm-dot${i === index ? ' on' : ''}`;
+        dot.setAttribute('aria-label', item.title);
+        dot.addEventListener('click', () => { paint(i); start(); });
+        dotsEl.append(dot);
+      });
+    }
+
+    function start() {
+      clearInterval(timer);
+      if (!playing) return;
+      timer = setInterval(() => paint(index + 1), DURATION);
+    }
+
+    toggleEl.addEventListener('click', () => {
+      playing = !playing;
+      toggleEl.textContent = playing ? 'توقف' : 'ادامه';
+      start();
+    });
+    document.getElementById('next').addEventListener('click', () => { paint(index + 1); start(); });
+    document.getElementById('prev').addEventListener('click', () => { paint(index - 1); start(); });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight') paint(index + 1);
+      if (event.key === 'ArrowLeft') paint(index - 1);
+    });
+
+    paint(0);
+    start();
+  </script>
+</body>
+</html>

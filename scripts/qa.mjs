@@ -29,7 +29,12 @@ const required = [
   'index.html', 'styles.css', 'js/config.js', 'js/api.js', 'js/app.js', 'js/scene.js',
   'js/welcome.js', 'js/content.js', 'vendor/three.module.min.js', 'supabase/schema.sql',
   'supabase/migrations/20261211_deal_negotiation.sql', 'supabase/migrations/20261212_deal_negotiation_hardening.sql',
-  'supabase/migrations/20261213_trust_logistics.sql', 'manifest.json', 'service-worker.js', 'icon.svg'
+  'supabase/migrations/20261213_trust_logistics.sql', 'supabase/migrations/20261214_security_storage_delivery.sql',
+  'supabase/migrations/20261214_search_pagination.sql', 'supabase/migrations/20261216_scheduled_jobs.sql',
+  'supabase/migrations/20261217_push_subscriptions.sql',
+  'supabase/functions/assistant/index.ts', 'supabase/functions/notify-push/index.ts',
+  '.github/workflows/deploy-functions.yml',
+  'manifest.json', 'service-worker.js', 'icon.svg'
 ];
 for (const file of required) {
   if (has(file)) ok(`فایل هست: ${file}`);
@@ -153,6 +158,69 @@ else fail('manifest یا تگ‌های OG در index.html نیست');
 const swText = has('service-worker.js') ? await read('service-worker.js') : '';
 if (/Supabase/.test(swText) && /origin !== self\.location\.origin/.test(swText)) ok('سرویس‌کار درخواست‌های سرور (Supabase) را کش نمی‌کند');
 else fail('سرویس‌کار باید درخواست‌های سرور را از کش خارج کند');
+
+/* ۸پ. سخت‌سازی امنیت، Storage، تحویل، گزارش و جست‌وجو */
+const hardenFile = 'supabase/migrations/20261214_security_storage_delivery.sql';
+const hardenText = has(hardenFile) ? await read(hardenFile) : '';
+for (const marker of ['confirm_delivery', 'withdraw_group_pledge', 'create table if not exists public.reports', 'listing-photos', 'cron.schedule', 'search_text']) {
+  if (hardenText.includes(marker)) ok(`مهاجرت سخت‌سازی شامل «${marker}» است`);
+  else fail(`مهاجرت سخت‌سازی «${marker}» را ندارد`);
+}
+if (/async confirmDelivery/.test(apiText) && /async submitReport/.test(apiText) && /async uploadPhoto/.test(apiText) && /withdraw_group_pledge/.test(apiText)) ok('API تحویل، گزارش، آپلود عکس و لغو رزرو با RPC را دارد');
+else fail('بخشی از API تحویل، گزارش، عکس یا لغو رزرو وجود ندارد');
+if (/data-action="confirm-delivery"/.test(appText) && /data-action="report-listing"/.test(appText) && /openReportModal/.test(appText)) ok('رابط کاربری تأیید تحویل و گزارش تخلف هست');
+else fail('بخشی از رابط کاربری تحویل یا گزارش وجود ندارد');
+if (/bazaar-houshmand-v3/.test(swText)) ok('نسخهٔ کش سرویس‌کار v3 است');
+else fail('نسخهٔ کش سرویس‌کار باید v3 شود');
+
+/* ۸ت. جست‌وجوی پایگاه‌داده، صفحه‌بندی، دستیار سرور، زمان‌بندی و اعلان گوشی */
+const pageSearchFile = 'supabase/migrations/20261214_search_pagination.sql';
+const pageSearchText = has(pageSearchFile) ? await read(pageSearchFile) : '';
+if (/create extension if not exists pg_trgm/.test(pageSearchText)) ok('افزونهٔ pg_trgm برای جست‌وجوی فارسی در مهاجرت هست');
+else fail('pg_trgm در مهاجرت جست‌وجو نیست');
+if (/create index if not exists listings_title_trgm_idx/.test(pageSearchText)) ok('ایندکس trigram روی نام کالا هست');
+else fail('ایندکس trigram روی نام کالا نیست');
+if (/create or replace function public\.search_listings\(/.test(pageSearchText) && /offset greatest\(0/.test(pageSearchText)) ok('RPC جست‌وجو با صفحه‌بندی (limit/offset) هست');
+else fail('RPC search_listings با صفحه‌بندی نیست');
+if (/grant execute on function public\.search_listings/.test(pageSearchText)) ok('اجرای RPC جست‌وجو برای میهمان و کاربر مجاز شده است');
+else fail('grant اجرای search_listings ناقص است');
+if (/rpc\('search_listings'/.test(apiText) && /async searchListings\(\{ search = ''/.test(apiText)) ok('API جست‌وجو را صفحه‌به‌صفحه از RPC می‌گیرد');
+else fail('API جست‌وجوی صفحه‌بندی‌شده را ندارد');
+if (/marketResults/.test(appText) && /data-action="load-more"/.test(appText) && /async function loadMarket/.test(appText) && /marketSearchTimer/.test(appText)) ok('بازار با جست‌وجوی سرور، تأخیر ۳۰۰ میلی‌ثانیه و دکمهٔ «بیشتر ببین» کار می‌کند');
+else fail('بخشی از جست‌وجو و صفحه‌بندی رابط بازار وجود ندارد');
+
+const scheduleFile = 'supabase/migrations/20261216_scheduled_jobs.sql';
+const scheduleText = has(scheduleFile) ? await read(scheduleFile) : '';
+for (const marker of ['notify_listing_closed', 'remind_harvest_ready', 'harvest_reminded_at', 'cron.schedule']) {
+  if (scheduleText.includes(marker)) ok(`مهاجرت زمان‌بندی شامل «${marker}» است`);
+  else fail(`مهاجرت زمان‌بندی «${marker}» را ندارد`);
+}
+if (/revoke all on function public\.notify_listing_closed\(\) from public, anon, authenticated/.test(scheduleText)) ok('تابع اعلان بسته‌شدن آگهی از اجرای مستقیم بسته است');
+else fail('تابع اعلان بسته‌شدن آگهی ایمن‌سازی نشده است');
+
+const assistantFn = 'supabase/functions/assistant/index.ts';
+const assistantText = has(assistantFn) ? await read(assistantFn) : '';
+if (/OPENAI_API_KEY/.test(assistantText) && /Deno\.serve/.test(assistantText)) ok('دستیار سرور کلید را از env می‌خواند و با Deno.serve کار می‌کند');
+else fail('دستیار سرور کلید یا نقطهٔ ورود Deno را ندارد');
+if (/rateLimited\(/.test(assistantText) && /429/.test(assistantText)) ok('دستیار سرور سقف نرخ دارد');
+else fail('سقف نرخ دستیار سرور نیست');
+if (/functions\/v1\/assistant/.test(apiText) && /async askAssistantRemote/.test(apiText)) ok('API مسیر Edge Function دستیار را می‌شناسد');
+else fail('API مسیر دستیار سرور را ندارد');
+if (/async function askAssistant\(/.test(appText) && /askAssistantRemote/.test(appText) && /bubble-source/.test(appText)) ok('دستیار اول پاسخ محلی می‌دهد و بعد پاسخ مدل را جایگزین می‌کند');
+else fail('جریان دستیار محلی و سرور در رابط نیست');
+
+const pushFile = 'supabase/migrations/20261217_push_subscriptions.sql';
+const pushText = has(pushFile) ? await read(pushFile) : '';
+if (/create table if not exists public\.push_subscriptions/.test(pushText) && /push_subscriptions_read_own/.test(pushText)) ok('جدول اشتراک اعلان گوشی با RLS اختصاصی هست');
+else fail('جدول یا سیاست اشتراک اعلان گوشی ناقص است');
+if (/async registerPush/.test(apiText) && /push_subscriptions/.test(apiText)) ok('API اشتراک اعلان گوشی را ثبت می‌کند');
+else fail('API ثبت اشتراک اعلان گوشی را ندارد');
+if (/data-action="enable-push"/.test(appText) && /async function enablePush/.test(appText) && /VAPID_PUBLIC_KEY/.test(configText)) ok('دکمهٔ فعال‌کردن اعلان گوشی و کلید عمومی VAPID وصل شده‌اند');
+else fail('فعال‌کردن اعلان گوشی یا کلید VAPID کامل نیست');
+if (/addEventListener\('push'/.test(swText) && /notificationclick/.test(swText)) ok('سرویس‌کار اعلان گوشی را نشان می‌دهد و کلیک را مدیریت می‌کند');
+else fail('هندلر push یا notificationclick در سرویس‌کار نیست');
+if (has('.github/workflows/deploy-functions.yml') && /functions deploy assistant/.test(await read('.github/workflows/deploy-functions.yml'))) ok('workflow استقرار Edge Functionها هست');
+else fail('workflow استقرار Edge Functionها نیست');
 
 /* ۹. صفحهٔ فارسی و RTL است */
 if (/<html[^>]+lang="fa"/.test(pageText['index.html'] || '')) ok('زبان صفحهٔ اصلی فارسی است');

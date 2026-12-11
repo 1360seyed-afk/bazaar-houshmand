@@ -1,0 +1,62 @@
+name: استقرار Edge Functionها
+
+# با هر تغییر در supabase/functions یا با دکمهٔ Run workflow.
+# اگر secretهای لازم ثبت نشده باشند، job رد می‌شود (skip) و نه شکست.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/**'
+      - '.github/workflows/deploy-functions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: گرفتن کد
+        uses: actions/checkout@v4
+
+      - name: بررسی secretها
+        id: guard
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$REF" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::SUPABASE_ACCESS_TOKEN یا SUPABASE_PROJECT_REF ثبت نشده؛ استقرار انجام نشد."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: آماده‌کردن Supabase CLI
+        if: steps.guard.outputs.skip == 'false'
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: استقرار دستیار و اعلان گوشی
+        if: steps.guard.outputs.skip == 'false'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          REF="${{ secrets.SUPABASE_PROJECT_REF }}"
+          supabase functions deploy assistant --project-ref "$REF"
+          supabase functions deploy notify-push --project-ref "$REF"
+          # کلیدها فقط وقتی ثبت می‌شوند که مقدار داشته باشند.
+          for name in OPENAI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT WEBHOOK_SECRET; do
+            value="${!name:-}"
+            if [ -n "$value" ]; then
+              supabase secrets set "$name=$value" --project-ref "$REF"
+            fi
+          done

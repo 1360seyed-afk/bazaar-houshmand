@@ -6,3 +6,10 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 
 // درصد کارمزد از هر طرف معامله (۰٫۰۲ = ۲٪). باید با مقدار داخل supabase/schema.sql یکی باشد.
 export const FEE_RATE = 0.02;
+
+// کلید عمومی Web Push برای اعلان گوشی (VAPID). با این دستور ساخته می‌شود:
+//   npx web-push generate-vapid-keys
+// کلید عمومی را اینجا بگذار و کلید خصوصی را در Supabase ← Edge Functions ← Secrets
+// با نام VAPID_PRIVATE_KEY و همین کلید عمومی با نام VAPID_PUBLIC_KEY ثبت کن.
+// تا وقتی این مقدار خالی است، دکمهٔ «فعال‌کردن اعلان گوشی» فقط راهنما نشان می‌دهد.
+export const VAPID_PUBLIC_KEY = '';

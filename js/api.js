@@ -119,6 +119,17 @@ function writeDemoMap(key, map) {
 function slug(text) { return String(text || '').slice(0, 12); }
 function demoUserId(email) { return `demo-${encodeURIComponent(String(email || '').trim().toLowerCase())}`; }
 const uid = (prefix) => `${prefix}${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
+const DEMO_REPORTS_KEY = 'bazaar-houshmand-demo-reports';
+/* تبدیل data URL عکس به Blob برای آپلود در Storage */
+function dataUrlToBlob(dataUrl) {
+  const [head, body] = String(dataUrl).split(',');
+  const mime = /data:([^;]+)/.exec(head)?.[1] || 'image/jpeg';
+  const binary = atob(body || '');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+function isDataUrl(value) { return String(value || '').startsWith('data:'); }
 /* پروفایل نمایشی: نام و عکس فروشنده برای هر شناسه، از کالاهای ثبت‌شده و حساب جاری */
 function buildDemoProfiles(db) {
   const map = {};
@@ -212,6 +223,7 @@ const demoApi = {
     const db = readDemo();
     const deal = db.deals.find((item) => item.id === dealId);
     if (!deal || deal.status !== 'accepted') throw new Error('فقط معاملهٔ پذیرفته‌شده قابل امتیازدهی است.');
+    if (!deal.deliveredAt) throw new Error('امتیاز بعد از تأیید تحویل فعال می‌شود؛ اول دکمهٔ «تحویل گرفتم» را بزن.');
     if (deal.buyerId !== user.id) throw new Error('فقط خریدار معامله می‌تواند به فروشنده امتیاز بدهد.');
     if ((db.reviews || []).some((review) => review.dealId === dealId && review.buyerId === user.id)) throw new Error('برای این معامله قبلاً امتیاز ثبت کرده‌ای.');
     const row = {
@@ -379,11 +391,54 @@ const demoApi = {
     writeDemo(db);
     window.dispatchEvent(new Event('bazaar-data'));
   },
+  async confirmDelivery(dealId) {
+    const user = demoUser();
+    if (!user) throw new Error('برای تأیید تحویل اول وارد حساب شو.');
+    const db = readDemo();
+    const deal = db.deals.find((item) => item.id === dealId);
+    if (!deal || deal.status !== 'accepted' || deal.buyerId !== user.id) throw new Error('فقط خریدار یک معاملهٔ پذیرفته‌شده می‌تواند تحویل را تأیید کند.');
+    if (deal.deliveredAt) return { deliveredAt: deal.deliveredAt };
+    deal.deliveredAt = new Date().toISOString();
+    demoNotice(db, deal.sellerId, 'خریدار تحویل کالا را تأیید کرد.');
+    writeDemo(db);
+    window.dispatchEvent(new Event('bazaar-data'));
+    return { deliveredAt: deal.deliveredAt };
+  },
+  async submitReport({ targetType, targetId, reason }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای ثبت گزارش اول وارد حساب شو.');
+    const text = String(reason || '').trim();
+    if (text.length < 3 || text.length > 500) throw new Error('دلیل گزارش باید ۳ تا ۵۰۰ نویسه باشد.');
+    const reports = readDemoMap(DEMO_REPORTS_KEY);
+    reports[user.id] = reports[user.id] || [];
+    if (reports[user.id].some((r) => r.targetType === targetType && r.targetId === targetId)) throw new Error('قبلاً این مورد را گزارش دادی.');
+    reports[user.id].push({ targetType, targetId, reason: text, createdAt: new Date().toISOString() });
+    writeDemoMap(DEMO_REPORTS_KEY, reports);
+    return { ok: true };
+  },
+  /* جست‌وجوی صفحه‌به‌صفحهٔ بازار؛ در حالت نمایشی همان دادهٔ حافظهٔ مرورگر فیلتر و بریده می‌شود. */
+  async searchListings({ search = '', category = null, city = null, saleKind = null, sellerType = null, limit = 20, offset = 0 } = {}) {
+    const term = String(search || '').trim().toLowerCase();
+    const rows = readDemo().listings.filter((x) =>
+      (!category || x.category === category)
+      && (!city || x.city === city)
+      && (!saleKind || x.saleKind === saleKind)
+      && (!sellerType || x.sellerType === sellerType)
+      && (!term || `${x.title} ${x.description || ''} ${x.category} ${x.city} ${x.ownerName || ''}`.toLowerCase().includes(term)));
+    return rows.slice(offset, offset + limit);
+  },
+  /* دستیار به سرور وصل نیست؛ پاسخ محلی در js/app.js ساخته می‌شود. */
+  async askAssistantRemote() { return null; },
+  /* اعلان گوشی در حالت نمایشی معنی ندارد. */
+  async registerPush() { return null; },
+  async uploadPhoto(dataUrl) { return isDataUrl(dataUrl) ? dataUrl : String(dataUrl || ''); },
   subscribe(cb) {
-    const handler = () => cb();
+    let timer = null;
+    const handler = () => { clearTimeout(timer); timer = setTimeout(cb, 300); };
     window.addEventListener('bazaar-data', handler);
     window.addEventListener('storage', handler);
     return () => {
+      clearTimeout(timer);
       window.removeEventListener('bazaar-data', handler);
       window.removeEventListener('storage', handler);
     };
@@ -420,7 +475,7 @@ const mapDeal = (row) => ({
   id: row.id, listingId: row.listing_id, requestId: row.request_id,
   sellerId: row.seller_id, buyerId: row.buyer_id,
   unitPrice: Number(row.unit_price), quantity: Number(row.quantity),
-  status: row.status, createdAt: row.created_at,
+  status: row.status, deliveredAt: row.delivered_at || null, createdAt: row.created_at,
   offers: (row.deal_offers || []).map(mapOffer).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
 });
 const mapReview = (row) => ({
@@ -495,8 +550,13 @@ const supabaseApi = {
   async fetchData() {
     const sb = await client();
     const user = await this.getUser();
+    const nowIso = new Date().toISOString();
+    const listingColumns = 'id, title, category, quantity, unit, price, city, description, owner_id, owner_name, created_at, cover, photo, sale_kind, seller_type, min_order, available_from, expires_at, delivery, delivery_range_km, features, sample';
     const [listings, requests, notifications, deals, reviews, pledges, profiles, contact] = await Promise.all([
-      sb.from('listings').select('*').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
+      sb.from('listings').select(listingColumns).eq('status', 'active')
+        // ستون content سنگین است و فقط در صفحهٔ جزئیات لازم می‌شود؛ فهرست بدون آن می‌آید.
+        .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+        .order('created_at', { ascending: false }).limit(200),
       sb.from('requests').select('*').eq('status', 'active').order('created_at', { ascending: false }).limit(200),
       user
         ? sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(60)
@@ -533,9 +593,24 @@ const supabaseApi = {
     const sb = await client();
     const user = await this.getUser();
     if (!user) throw new Error('برای ویرایش پروفایل اول وارد حساب شو.');
-    const { error } = await sb.from('profiles').update({ seller_photo: String(sellerPhoto || '') }).eq('id', user.id);
+    // عکس انتخابی اول به Storage می‌رود؛ data URL در پایگاه‌داده ذخیره نمی‌شود.
+    const photoUrl = await this.uploadPhoto(sellerPhoto);
+    const { error } = await sb.from('profiles').update({ seller_photo: photoUrl }).eq('id', user.id);
     if (error) fail(error);
-    return { id: user.id, sellerPhoto: String(sellerPhoto || '') };
+    return { id: user.id, sellerPhoto: photoUrl };
+  },
+  async uploadPhoto(dataUrl) {
+    if (!isDataUrl(dataUrl)) return String(dataUrl || '');
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای آپلود عکس اول وارد حساب شو.');
+    const blob = dataUrlToBlob(dataUrl);
+    const path = `${user.id}/${Date.now()}-${Math.floor(Math.random() * 1000000)}.jpg`;
+    const { error } = await sb.storage.from('listing-photos')
+      .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+    if (error) throw new Error('آپلود عکس انجام نشد؛ دوباره تلاش کن یا بدون عکس ثبت کن.');
+    const { data } = sb.storage.from('listing-photos').getPublicUrl(path);
+    return data?.publicUrl || '';
   },
   async updateContact({ phone }) {
     const sb = await client();
@@ -584,9 +659,8 @@ const supabaseApi = {
     const sb = await client();
     const user = await this.getUser();
     if (!user) throw new Error('برای لغو رزرو اول وارد حساب شو.');
-    const { error } = await sb.from('group_pledges')
-      .update({ status: 'withdrawn' })
-      .eq('listing_id', listingId).eq('buyer_id', user.id).eq('status', 'pledged');
+    // لغو فقط از RPC امن انجام می‌شود؛ update مستقیم روی group_pledges بسته است.
+    const { error } = await sb.rpc('withdraw_group_pledge', { p_listing_id: listingId });
     if (error) fail(error);
     return { listingId, status: 'withdrawn' };
   },
@@ -594,12 +668,14 @@ const supabaseApi = {
     const sb = await client();
     const user = await this.getUser();
     if (!user) throw new Error('برای ثبت کالا اول وارد حساب شو.');
+    // عکس فروشنده اول به Storage می‌رود و نشانی عمومی آن ذخیره می‌شود.
+    const photo = await this.uploadPhoto(input.photo || '');
     const { data, error } = await sb.from('listings').insert({
       owner_id: user.id,
       owner_name: user.name,
       title: input.title, category: input.category, quantity: Number(input.quantity),
       unit: input.unit, price: Number(input.price), city: input.city, description: input.description || '',
-      cover: input.cover || '', photo: input.photo || '',
+      cover: input.cover || '', photo,
       sale_kind: input.saleKind || 'normal', seller_type: input.sellerType || 'individual',
       min_order: input.minOrder ? Number(input.minOrder) : null,
       available_from: input.availableFrom || null, expires_at: input.expiresAt || null,
@@ -667,20 +743,84 @@ const supabaseApi = {
     const { error } = await sb.from('notifications').update({ read: true }).eq('user_id', user.id).eq('read', false);
     if (error) fail(error);
   },
+  async confirmDelivery(dealId) {
+    const sb = await client();
+    const { data, error } = await sb.rpc('confirm_delivery', { p_deal_id: dealId });
+    if (error) fail(error);
+    return { deliveredAt: data };
+  },
+  async submitReport({ targetType, targetId, reason }) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای ثبت گزارش اول وارد حساب شو.');
+    const text = String(reason || '').trim();
+    if (text.length < 3 || text.length > 500) throw new Error('دلیل گزارش باید ۳ تا ۵۰۰ نویسه باشد.');
+    const { error } = await sb.from('reports').insert({ reporter_id: user.id, target_type: targetType, target_id: targetId, reason: text });
+    if (error) {
+      if (error.code === '23505' || /duplicate/i.test(String(error.message || ''))) throw new Error('قبلاً این مورد را گزارش دادی.');
+      fail(error);
+    }
+    return { ok: true };
+  },
+  /* جست‌وجوی فارسی و صفحه‌بندی سمت پایگاه‌داده با RPC search_listings */
+  async searchListings({ search = '', category = null, city = null, saleKind = null, sellerType = null, limit = 20, offset = 0 } = {}) {
+    const sb = await client();
+    const { data, error } = await sb.rpc('search_listings', {
+      p_search: String(search || ''),
+      p_category: category || null,
+      p_city: city || null,
+      p_sale_kind: saleKind || null,
+      p_seller_type: sellerType || null,
+      p_limit: limit,
+      p_offset: offset
+    });
+    if (error) fail(error);
+    return (data || []).map(mapListing);
+  },
+  /* دستیار از Edge Function؛ اگر کلید مدل زبانی تنظیم نشده باشد، پاسخ محلی می‌ماند. */
+  async askAssistantRemote(messages) {
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/assistant`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: SUPABASE_ANON_KEY, authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+      body: JSON.stringify({ messages })
+    });
+    if (!response.ok) throw new Error('دستیار سرور پاسخ نداد.');
+    const data = await response.json();
+    if (!data?.answer) throw new Error('پاسخ دستیار خالی بود.');
+    return { answer: String(data.answer), source: data.source === 'ai' ? 'ai' : 'local' };
+  },
+  /* ثبت اشتراک اعلان گوشی برای همین کاربر (RLS فقط ردیف خودش را می‌پذیرد). */
+  async registerPush(subscription) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای فعال‌کردن اعلان گوشی اول وارد حساب شو.');
+    const { endpoint, keys } = subscription || {};
+    if (!endpoint || !keys?.p256dh || !keys?.auth) throw new Error('اشتراک اعلان ساخته نشد؛ دوباره تلاش کن.');
+    const { error } = await sb.from('push_subscriptions')
+      .upsert({ user_id: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth }, { onConflict: 'endpoint' });
+    if (error) fail(error);
+    return { ok: true };
+  },
   subscribe(cb) {
+    // رویدادهای پشت‌سرهم یک بار بارگذاری می‌شوند، نه برای هر تغییر.
     let channel = null;
+    let timer = null;
+    const debounced = () => { clearTimeout(timer); timer = setTimeout(cb, 300); };
     client().then((sb) => {
       channel = sb.channel('bazaar-live')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'listings' }, cb)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, cb)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'deals' }, cb)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'deal_offers' }, cb)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, cb)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'seller_reviews' }, cb)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'group_pledges' }, cb)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'listings' }, debounced)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, debounced)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'deals' }, debounced)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'deal_offers' }, debounced)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, debounced)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'seller_reviews' }, debounced)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'group_pledges' }, debounced)
         .subscribe();
     }).catch(() => {});
-    return () => { if (channel) channel.unsubscribe(); };
+    return () => {
+      clearTimeout(timer);
+      if (channel) channel.unsubscribe();
+    };
   }
 };
 

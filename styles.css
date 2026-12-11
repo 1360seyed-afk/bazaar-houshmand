@@ -428,3 +428,11 @@ textarea.form-control{height:auto;padding:10px 12px;min-height:74px;resize:verti
 @media(prefers-reduced-motion:reduce){
   *,*::before,*:after{scroll-behavior:auto!important;transition:none!important}
 }
+
+
+/* بازار: صفحه‌بندی جست‌وجوی سمت سرور */
+.market-more{display:flex;justify-content:center;margin:16px 0 4px}
+.market-more .btn{min-width:160px;justify-content:center}
+
+/* دستیار: برچسب پاسخ مدل زبانی */
+.bubble-source{display:block;margin-top:6px;font-size:9.5px;color:var(--green-dark);opacity:.85}

@@ -2,7 +2,7 @@
    صفحه بدون دانلود دوباره باز شود. درخواست‌های سرور (Supabase) هرگز کش نمی‌شوند
    تا قیمت‌ها و پیشنهادها همیشه تازه بمانند. */
 
-const CACHE = 'bazaar-houshmand-v1';
+const CACHE = 'bazaar-houshmand-v3';
 const ASSETS = [
   'index.html', 'styles.css', 'manifest.json', 'icon.svg',
   'assets/cartons.jpg', 'assets/chair.jpg', 'assets/cups.png', 'assets/dates.jpg', 'assets/sugar.jpg',
@@ -52,6 +52,43 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       });
+    })
+  );
+});
+
+
+/* اعلان گوشی (Web Push): Edge Function notify-push پیام را می‌فرستد و
+   همین هندلر آن را نشان می‌دهد. کلیک، بازار یا معاملات را باز می‌کند. */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { text: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'بازار هوشمند';
+  const text = data.text || 'اعلان تازه‌ای در بازار هوشمند داری.';
+  const target = data.url || 'index.html#notifications';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: text,
+      icon: 'icon.svg',
+      badge: 'icon.svg',
+      dir: 'rtl',
+      lang: 'fa',
+      tag: data.tag || 'bazaar',
+      data: { url: target }
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = event.notification.data?.url || 'index.html#notifications';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      const open = clients.find((item) => item.url.includes(self.location.origin));
+      if (open) {
+        open.navigate(target);
+        return open.focus();
+      }
+      return self.clients.openWindow(target);
     })
   );
 });
