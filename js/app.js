@@ -5,6 +5,8 @@ import { initWelcome } from './welcome.js';
 import { buildCover, buildContent, editMedia, inferCategory } from './content.js';
 import { mountMarketNodes, unmountMarketNodes } from './nodes.js';
 import { mountShowcase, unmountShowcase, viewColor } from './showcase.js';
+import { seedPlots, CATEGORY_ACCENT, plotLabel } from './plots.js';
+import { mountMarketMap } from './market-map.js';
 
 const CATEGORIES = ['بسته‌بندی', 'مواد غذایی', 'تجهیزات', 'مواد اولیه', 'خدمات و کار محلی', 'سایر'];
 const UNITS = ['عدد', 'کیلوگرم', 'تن', 'بسته', 'متر', 'لیتر', 'ساعت', 'نفر', 'روز'];
@@ -45,7 +47,9 @@ const state = {
   marketOffset: 0,
   marketHasMore: true,
   marketLoading: false,
-  assistantPending: false
+  assistantPending: false,
+  plots: seedPlots(),
+  stalls: []
 };
 
 const page = document.getElementById('page');
@@ -580,6 +584,7 @@ function renderHome() {
     <div class="home-actions">
       <button class="btn btn-primary" data-action="new-listing">＋ ثبت کالای قابل فروش</button>
       <button class="btn btn-light" data-action="new-request">ثبت درخواست خرید</button>
+      <button class="btn btn-quiet" data-action="open-map">نقشهٔ بازار</button>
     </div>
     <div class="home-3d" id="home3d" aria-label="کالاهای بازار در مدار سه‌بعدی"></div>
   </section>
@@ -791,7 +796,7 @@ function renderAccount() {
         <span class="tag tag-trust">${starsHtml(stats.avg)} ${stats.avg ? `${faNumber(Math.round(stats.avg * 10) / 10)} از ۵` : 'هنوز امتیازی نداری'} · ${faNumber(stats.reviews)} نظر</span>
         <span class="tag tag-trust">${faNumber(stats.sales)} فروش ثبت‌شده</span>
       </div>
-      <div class="form-actions"><button class="btn btn-quiet" type="button" data-action="enable-push">فعال‌کردن اعلان گوشی</button><button class="btn btn-light" data-action="signout">خروج از حساب</button></div>
+      <div class="form-actions"><button class="btn btn-quiet" type="button" data-action="open-map">نقشهٔ بازار و حجره</button><button class="btn btn-quiet" type="button" data-action="enable-push">فعال‌کردن اعلان گوشی</button><button class="btn btn-light" data-action="signout">خروج از حساب</button></div>
       <p class="form-note">${mode === 'supabase' ? 'این حساب روی سرور بازار ساخته شده و بین دستگاه‌ها مشترک است.' : 'این یک ورود نمایشی است و روی سرور ذخیره نمی‌شود.'}</p>
     </section>
     <section class="panel">
@@ -921,7 +926,13 @@ function setView(view) {
 
 async function refresh() {
   try {
-    const [user, data] = await Promise.all([api.getUser(), api.fetchData()]);
+    const [user, data, map] = await Promise.all([
+      api.getUser(),
+      api.fetchData(),
+      api.getBazaarMap().catch(() => ({ plots: seedPlots(), stalls: [] }))
+    ]);
+    state.plots = map.plots.length ? map.plots : seedPlots();
+    state.stalls = map.stalls;
     state.user = user;
     state.listings = data.listings;
     /* اگر فقط صفحهٔ اول بازار بار شده، با دادهٔ تازه از نو پر می‌شود؛ صفحه‌های بعدی دست نمی‌خورند. */
@@ -1209,6 +1220,8 @@ document.addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]');
   if (!action) return;
   const name = action.dataset.action;
+
+  if (name === 'open-map') { openMarketMap({ setup: !myStall() }); return; }
 
   if (name === 'voice') toggleVoice('assistant');
   if (name === 'voice-command') toggleVoice('command');
@@ -1774,6 +1787,11 @@ function openWelcomeAccount({ name } = {}) {
 function guideAfterSignUp(name) {
   const role = localStorage.getItem('bazaar-role');
   const who = name ? `${name} عزیز، ` : '';
+  if (!myStall()) {
+    speak(`${who}ثبت‌نامت کامل شد. حالا حجره‌ات را در بازار هوشمند راه‌اندازی کن.`);
+    openStallSetup();
+    return;
+  }
   if (role === 'seller') {
     speak(`${who}ثبت‌نام فروشندگی‌ات کامل شد. حالا اولین کالای قابل فروشت را ثبت کن.`);
     openEntryModal('listing');
@@ -1816,9 +1834,87 @@ function openSellFromWelcome(requestId) {
   openDealModal({ req });
 }
 
+/* ---------- حجره و نقشهٔ بازار ---------- */
+
+function myStall() {
+  return state.user ? state.stalls.find((item) => item.ownerId === state.user.id) || null : null;
+}
+
+function setupFormHtml() {
+  const mine = state.listings.find((item) => item.ownerId === state.user?.id);
+  return `<div class="form-grid stall-form">
+      <div class="form-field"><label for="stallOwner">نام حجره (روی تابلو)</label><input class="form-control" id="stallOwner" maxlength="40" value="${escapeHtml(state.user?.name || '')}"></div>
+      <div class="form-field"><label for="stallProduct">کالای اصلی‌ات</label><input class="form-control" id="stallProduct" maxlength="90" value="${escapeHtml(mine?.title || '')}" placeholder="مثلاً برنج لنجان"></div>
+      <div class="form-field full"><label for="stallCategory">دسته‌بندی</label><select class="form-control" id="stallCategory">${CATEGORIES.map((c) => `<option${mine?.category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select></div>
+    </div>
+    <p class="form-note">حالا جای حجره‌ات را روی نقشه لمس کن؛ میزان عبور و اجارهٔ پیشنهادی آن نشان داده می‌شود. عکس کالای اولت روی پوستر حجره می‌آید.</p>`;
+}
+
+function openMarketMap({ setup = false } = {}) {
+  const canSetup = setup && Boolean(state.user) && !myStall();
+  showModal(`<div class="modal-head">
+      <div><h2 id="modalTitle">نقشهٔ بازار هوشمند</h2><p>سه دالان با ۳۶ جای حجره. جای خالی سبز است؛ با لمس جای یا فهرست زیر نقشه، میزان عبور و اجارهٔ پیشنهادی را ببین.</p></div>
+      <button class="close-button" type="button" data-action="close-modal" aria-label="بستن">×</button>
+    </div>
+    ${canSetup ? setupFormHtml() : ''}
+    <div id="marketMap" class="market-map-host"></div>`);
+  mountMarketMap(document.getElementById('marketMap'), {
+    plots: state.plots,
+    stalls: state.stalls,
+    myUserId: state.user?.id || null,
+    pickable: canSetup,
+    onPick: claimPlot
+  });
+}
+
+function openStallSetup() {
+  if (!state.user) {
+    showToast('برای راه‌اندازی حجره اول وارد حساب شو.');
+    setView('account');
+    return;
+  }
+  if (myStall()) {
+    showToast('حجره‌ات از قبل در بازار است.');
+    openMarketMap();
+    return;
+  }
+  openMarketMap({ setup: true });
+}
+
+async function claimPlot(plot) {
+  if (state.busy) return;
+  if (!state.user) { showToast('برای راه‌اندازی حجره اول وارد حساب شو.'); return; }
+  const ownerName = String(document.getElementById('stallOwner')?.value || state.user.name || '').trim().slice(0, 40);
+  if (!ownerName) { showToast('نام حجره را بنویس.'); return; }
+  const productTitle = String(document.getElementById('stallProduct')?.value || '').trim();
+  const category = String(document.getElementById('stallCategory')?.value || 'سایر');
+  const photo = state.listings.find((item) => item.ownerId === state.user.id && item.photo)?.photo || '';
+  state.busy = true;
+  try {
+    await api.claimStall({
+      plotId: plot.id,
+      ownerName,
+      productTitle,
+      category,
+      productPhoto: photo,
+      accent: CATEGORY_ACCENT[category] || CATEGORY_ACCENT['سایر']
+    });
+    closeModal();
+    await refresh();
+    setView('home');
+    showToast(`حجرهٔ ${ownerName} در ${plotLabel(plot)} راه‌اندازی شد.`);
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    state.busy = false;
+  }
+}
+
 initWelcome({
   openAccount: openWelcomeAccount,
   openEntry: (kind) => { openEntryModal(kind); },
   openSell: openSellFromWelcome,
-  getSnapshot: () => ({ user: state.user, listings: state.listings, requests: state.requests })
+  openStallSetup,
+  openMarketMap: () => openMarketMap(),
+  getSnapshot: () => ({ user: state.user, listings: state.listings, requests: state.requests, stall: myStall() })
 });

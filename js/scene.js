@@ -24,6 +24,7 @@ export async function photoTexture(THREE, source) {
   canvas.height = 512;
   const context = canvas.getContext('2d');
   const image = new Image();
+  image.crossOrigin = 'anonymous';
   image.src = source;
   try {
     await image.decode();

@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY, FEE_RATE } from './config.js';
+import { seedPlots } from './plots.js';
 
 const SUPABASE_JS = 'https://esm.sh/@supabase/supabase-js@2';
 const DEMO_KEY = 'bazaar-houshmand-demo-v3';
@@ -139,6 +140,7 @@ function slug(text) { return String(text || '').slice(0, 12); }
 function demoUserId(email) { return `demo-${encodeURIComponent(String(email || '').trim().toLowerCase())}`; }
 const uid = (prefix) => `${prefix}${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
 const DEMO_REPORTS_KEY = 'bazaar-houshmand-demo-reports';
+const DEMO_STALLS_KEY = 'bazaar-houshmand-demo-stalls';
 /* تبدیل data URL عکس به Blob برای آپلود در Storage */
 function dataUrlToBlob(dataUrl) {
   const [head, body] = String(dataUrl).split(',');
@@ -456,6 +458,28 @@ const demoApi = {
     } catch { /* بی‌اهمیت */ }
     return mapHomeConfig(null);
   },
+  /* نقشهٔ بازار و حجره‌ها؛ در حالت نمایشی همان جای‌ها و حجره‌های ذخیره‌شده در مرورگر */
+  async getBazaarMap() {
+    return { plots: seedPlots(), stalls: Object.values(readDemoMap(DEMO_STALLS_KEY)) };
+  },
+  async claimStall({ plotId, ownerName, productTitle, category, productPhoto, accent }) {
+    const user = demoUser();
+    if (!user) throw new Error('برای راه‌اندازی حجره اول وارد حساب شو.');
+    const stalls = readDemoMap(DEMO_STALLS_KEY);
+    if (stalls[user.id]) throw new Error('این حساب قبلاً حجره دارد.');
+    if (Object.values(stalls).some((item) => item.plotId === Number(plotId))) throw new Error('این جای بازار قبلاً گرفته شده است.');
+    const row = {
+      id: uid('st'), ownerId: user.id, plotId: Number(plotId),
+      ownerName: String(ownerName || user.name || '').trim().slice(0, 40),
+      productTitle: String(productTitle || '').trim().slice(0, 90),
+      category: category || 'سایر', productPhoto: productPhoto || '', accent: accent || '#0f5c4d',
+      createdAt: new Date().toISOString()
+    };
+    stalls[user.id] = row;
+    writeDemoMap(DEMO_STALLS_KEY, stalls);
+    window.dispatchEvent(new Event('bazaar-data'));
+    return row;
+  },
   /* اعلان گوشی در حالت نمایشی معنی ندارد. */
   async registerPush() { return null; },
   async uploadPhoto(dataUrl) { return isDataUrl(dataUrl) ? dataUrl : String(dataUrl || ''); },
@@ -514,6 +538,15 @@ const mapPledge = (row) => ({
   quantity: Number(row.quantity), message: row.message || '', status: row.status, createdAt: row.created_at
 });
 const mapProfile = (row) => ({ id: row.id, name: row.display_name || '', sellerPhoto: row.seller_photo || '' });
+const mapPlot = (row) => ({
+  id: row.id, alley: row.alley, side: row.side, slot: row.slot,
+  traffic: Number(row.traffic), corner: row.corner === true, baseRent: Number(row.base_rent)
+});
+const mapStall = (row) => ({
+  id: row.id, ownerId: row.owner_id, plotId: row.plot_id, ownerName: row.owner_name || 'حجره',
+  productTitle: row.product_title || '', category: row.category || 'سایر',
+  productPhoto: row.product_photo || '', accent: row.accent || '#0f5c4d'
+});
 
 const SERVER_ERRORS = [
   [/invalid login credentials/i, 'ایمیل یا رمز عبور درست نیست.'],
@@ -523,6 +556,9 @@ const SERVER_ERRORS = [
   [/invalid email/i, 'نشانی ایمیل درست نیست.'],
   [/rate limit|too many/i, 'تعداد تلاش‌ها زیاد است؛ کمی صبر کن و دوباره امتحان کن.'],
   [/row-level security|permission denied/i, 'دسترسی برای این کار وجود ندارد.'],
+  [/bazaar_stalls_plot_id_key/, 'این جای بازار قبلاً گرفته شده است.'],
+  [/bazaar_stalls_owner_id_key/, 'این حساب قبلاً حجره دارد.'],
+  [/bazaar_stalls_owner_name_check|bazaar_stalls_product_title_check/, 'نام حجره یا کالا درست نیست؛ کوتاه‌ترش کن.'],
   [/fetch|network/i, 'ارتباط با سرور برقرار نشد.']
 ];
 function fail(error) {
@@ -825,6 +861,36 @@ const supabaseApi = {
       return mapHomeConfig(null);
     }
     return mapHomeConfig(data);
+  },
+  /* نقشهٔ بازار و حجره‌ها از جدول‌های bazaar_plots و bazaar_stalls (خواندن برای همه) */
+  async getBazaarMap() {
+    const sb = await client();
+    const [plots, stalls] = await Promise.all([
+      sb.from('bazaar_plots').select('*').order('id'),
+      sb.from('bazaar_stalls').select('*').limit(60)
+    ]);
+    if (plots.error || stalls.error) {
+      console.warn('نقشهٔ بازار بارگذاری نشد:', (plots.error || stalls.error).message);
+      return { plots: seedPlots(), stalls: [] };
+    }
+    return { plots: plots.data.map(mapPlot), stalls: stalls.data.map(mapStall) };
+  },
+  /* ثبت حجره روی یک جای خالی؛ RLS فقط حجرهٔ خود کاربر را می‌پذیرد و یک جا فقط یک بار گرفته می‌شود */
+  async claimStall({ plotId, ownerName, productTitle, category, productPhoto, accent }) {
+    const sb = await client();
+    const user = await this.getUser();
+    if (!user) throw new Error('برای راه‌اندازی حجره اول وارد حساب شو.');
+    const { data, error } = await sb.from('bazaar_stalls').insert({
+      owner_id: user.id,
+      plot_id: Number(plotId),
+      owner_name: String(ownerName || user.name || '').trim().slice(0, 40),
+      product_title: String(productTitle || '').trim().slice(0, 90),
+      category: category || 'سایر',
+      product_photo: productPhoto || '',
+      accent: accent || '#0f5c4d'
+    }).select().single();
+    if (error) fail(error);
+    return mapStall(data);
   },
   /* ثبت اشتراک اعلان گوشی برای همین کاربر (RLS فقط ردیف خودش را می‌پذیرد). */
   async registerPush(subscription) {

@@ -1,8 +1,9 @@
 /* صفحهٔ شروع: خوش‌آمدگویی نام‌دار (مثل «خدا برکت بده بهت محسن آقا»، از داشبورد قابل ویرایش)،
-   یادداشت روزانهٔ چرخشی و صحنهٔ سه‌بعدی حجره در بازار سنتی. مشتریِ خریدار پشت در حجره
-   ایستاده و درخواستش را در باکس ابری بیان می‌کند؛ با لمس آن، پنل پیشنهاد قیمت باز می‌شود
-   تا فروشنده ادامهٔ مراحل فروش (چانه‌زنی، پذیرش، تحویل) را دنبال کند.
-   راهنمای صوتی و ثبت‌نام هم مثل قبل با دکمهٔ «راهنمای صوتی» کار می‌کند. */
+   یادداشت روزانهٔ چرخشی و صحنهٔ سه‌بعدی حجرهٔ همین فروشنده در بازار سنتی. اگر فروشنده هنوز
+   حجره ندارد، صفحه اطلاعات کوتاه حجره را می‌خواهد تا آن را روی نقشهٔ بازار راه‌اندازی کند.
+   مشتریِ خریدار پشت در حجره ایستاده و درخواستش را در باکس ابری بیان می‌کند؛ با لمس آن،
+   پنل پیشنهاد قیمت باز می‌شود تا فروشنده ادامهٔ مراحل فروش را دنبال کند.
+   راهنمای صوتی و ثبت‌نام هم با دکمهٔ «راهنمای صوتی و ثبت‌نام» کار می‌کند. */
 
 import { api, HOME_DEFAULT } from './api.js';
 import { mountBazaarScene } from './bazaar.js';
@@ -69,7 +70,7 @@ function listen() {
   });
 }
 
-/* ---------- دادهٔ صفحهٔ شروع: تنظيم داشبودنی + نمای فروشنده ---------- */
+/* ---------- دادهٔ صفحهٔ شروع: تنظیم داشبودنی + حجرهٔ فروشنده ---------- */
 
 function familyName(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -127,7 +128,7 @@ function customersFor(snap) {
     }));
 }
 
-export function initWelcome({ openAccount, openEntry, openSell, getSnapshot } = {}) {
+export function initWelcome({ openAccount, openEntry, openSell, openStallSetup, openMarketMap, getSnapshot } = {}) {
   const layer = document.getElementById('welcomeLayer');
   if (!layer) return;
 
@@ -141,8 +142,7 @@ export function initWelcome({ openAccount, openEntry, openSell, getSnapshot } = 
   const skip = document.getElementById('welcomeSkip');
   const role = localStorage.getItem(ROLE_KEY);
   let bazaar = null;
-  let mountedFor = null;
-  let mountedPalette = null;
+  let mountedKey = null;
   let profileName = '';
   let roleDone = false;
   let methodDone = false;
@@ -163,7 +163,7 @@ export function initWelcome({ openAccount, openEntry, openSell, getSnapshot } = 
     document.body.classList.remove('welcome-open');
     bazaar?.dispose();
     bazaar = null;
-    mountedFor = null;
+    mountedKey = null;
   }
 
   function finish({ mode, name }) {
@@ -171,50 +171,69 @@ export function initWelcome({ openAccount, openEntry, openSell, getSnapshot } = 
     if (openAccount) openAccount({ name: name || profileName, mode });
   }
 
+  /* کلید صحنه: اگر کاربر، پالت یا حجره عوض شود، صحنه از نو ساخته می‌شود. */
+  function sceneKey(snap) {
+    return JSON.stringify([
+      snap.user?.id || null,
+      homeConfig?.bazaar || null,
+      snap.stall ? [snap.stall.ownerName, snap.stall.productTitle, snap.stall.accent, snap.stall.productPhoto] : null
+    ]);
+  }
+
   function mountScene(snap, customers) {
-    const signText = snap.user?.name ? `حجره ${familyName(snap.user.name)}` : 'بازار هوشمند';
+    const stall = snap.stall;
+    const ownFamily = snap.user?.name ? familyName(snap.user.name) : '';
+    const signText = stall ? `حجره ${stall.ownerName}` : ownFamily ? `حجره ${ownFamily}` : 'بازار هوشمند';
     bazaar = mountBazaarScene(stage, {
       signText,
       customers,
-      palette: homeConfig?.bazaar,
+      palette: { ...(homeConfig?.bazaar || {}), ...(stall ? { accent: stall.accent } : {}) },
+      poster: stall ? { title: stall.productTitle, photo: stall.productPhoto } : null,
       onCustomerTap: (id) => { close(); if (openSell) openSell(id); }
     });
-    mountedFor = snap.user?.id || null;
-    mountedPalette = JSON.stringify(homeConfig?.bazaar || null);
+    mountedKey = sceneKey(snap);
   }
 
   function paintStart() {
-    const snap = getSnapshot ? getSnapshot() : { user: null, listings: [], requests: [] };
+    const snap = getSnapshot ? getSnapshot() : { user: null, listings: [], requests: [], stall: null };
     const greetingText = greetingFor(snap);
     if (greeting) { greeting.hidden = !greetingText; greeting.textContent = greetingText; }
     const noteText = dailyNoteText();
     if (daily) { daily.hidden = !noteText; daily.textContent = noteText; }
     const customers = customersFor(snap);
-    if (bazaar && mountedFor === (snap.user?.id || null) && mountedPalette === JSON.stringify(homeConfig?.bazaar || null)) {
+    if (bazaar && mountedKey === sceneKey(snap)) {
       bazaar.setCustomers(customers);
     } else {
       bazaar?.dispose();
       mountScene(snap, customers);
     }
-    if (snap.user) {
-      title.textContent = `حجرهٔ شما در بازار هوشمند`;
+    if (snap.user && snap.stall) {
+      title.textContent = `حجرهٔ ${snap.stall.ownerName} در بازار هوشمند`;
       note.textContent = customers.length
         ? `${faNumber(customers.length)} مشتری پشت در حجره منتظرند؛ روی باکس ابری بزن تا وارد پنل فروش شوی.`
-        : 'حجرهٔ شما باز است؛ کالای تازه ثبت کن یا بازار را ببین.';
+        : 'حجره‌ات باز است؛ کالای تازه ثبت کن یا جای حجره‌ات را روی نقشه ببین.';
       show(`<div class="welcome-choices">
           <button class="welcome-btn" type="button" data-quick="listing">＋ ثبت کالا</button>
-          <button class="welcome-btn welcome-btn-ghost" type="button" data-quick="request">ثبت درخواست خرید</button>
+          <button class="welcome-btn welcome-btn-ghost" type="button" data-map>نقشهٔ بازار</button>
           <button class="welcome-btn welcome-btn-ghost" type="button" data-view="market">ورود به بازار</button>
         </div>
-        <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'برای دیدن حجرهٔ خودت با نام خودت وارد حساب شو.'}</p>`);
+        <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'هر خریداری که درخواستت را ببیند، پشت در حجره‌ات می‌ایستد.'}</p>`);
+    } else if (snap.user) {
+      title.textContent = 'حجره‌ات را در بازار هوشمند راه‌اندازی کنیم؟';
+      note.textContent = 'چند اطلاعات کوتاه بده: نام حجره، کالای اصلی و جای حجره روی نقشهٔ بازار. بعد از آن، خریداران پشت در حجره‌ات می‌ایستند.';
+      show(`<div class="welcome-choices">
+          <button class="welcome-btn" type="button" data-stall-setup>راه‌اندازی حجره‌ام</button>
+          <button class="welcome-btn welcome-btn-ghost" type="button" data-map>نقشهٔ بازار</button>
+        </div>
+        <p class="welcome-hint">${role ? 'خوش برگشتی؛ حجره‌ات هنوز راه‌اندازی نشده است.' : 'اولین بار است؛ اطلاعات حجره‌ات را بده تا برایت بسازم.'}</p>`);
     } else {
       title.textContent = 'از بازار سنتی تا بازار هوشمند';
       note.textContent = 'بازار شلوغ و سنتی، آرام‌آرام به بازاری مرتب و هوشمند تبدیل می‌شود؛ حجره، تابلو و خریداران را تماشا کن.';
       show(`<div class="welcome-choices">
           <button class="welcome-btn" type="button" data-view="account">ورود / ساخت حساب</button>
-          <button class="welcome-btn welcome-btn-ghost" type="button" data-view="market">ورود به بازار</button>
+          <button class="welcome-btn welcome-btn-ghost" type="button" data-map>نقشهٔ بازار</button>
         </div>
-        <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'مهمانی؛ برای دیدن حجره و مشتری‌های خودت وارد حساب شو.'}</p>
+        <p class="welcome-hint">مهمانی؛ برای ساختن حجره و دیدن خریداران وارد حساب شو.</p>
         <button class="welcome-link" type="button" data-start>راهنمای صوتی و ثبت‌نام</button>`);
     }
   }
@@ -322,6 +341,10 @@ export function initWelcome({ openAccount, openEntry, openSell, getSnapshot } = 
   layer.addEventListener('click', (event) => {
     const quick = event.target.closest('[data-quick]');
     if (quick) { close(); if (openEntry) openEntry(quick.dataset.quick); return; }
+    const stallSetup = event.target.closest('[data-stall-setup]');
+    if (stallSetup) { close(); if (openStallSetup) openStallSetup(); return; }
+    const map = event.target.closest('[data-map]');
+    if (map) { close(); if (openMarketMap) openMarketMap(); return; }
     const enter = event.target.closest('[data-welcome-enter]');
     if (enter) { close(); return; }
     /* پیوندهای نما (حساب، بازار) اول لایهٔ شروع را می‌بندند؛ خود کلیک به نویگیشن اصلی می‌رسد. */
@@ -364,7 +387,7 @@ export function initWelcome({ openAccount, openEntry, openSell, getSnapshot } = 
   window.addEventListener('pointerdown', startOnFirstTouch, true);
   window.addEventListener('keydown', startOnFirstTouch, true);
 
-  /* دادهٔ تازه (ورود کاربر، کالای تازه، درخواست تازه) صحنه و خوش‌آمدگویی را به‌روز می‌کند. */
+  /* دادهٔ تازه (ورود کاربر، کالای تازه، حجرهٔ تازه) صحنه و متن‌ها را به‌روز می‌کند. */
   window.addEventListener('bazaar-welcome-data', () => {
     if (layer.hidden) return;
     paintStart();

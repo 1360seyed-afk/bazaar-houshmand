@@ -4,6 +4,8 @@
    همهٔ اجسام ساده و کم‌وجه‌اند؛ رنگ‌ها از داشبورد (جدول homepage_config) می‌آیند.
    اگر WebGL یا three.js در دسترس نباشد، صحنه خالی می‌ماند و صفحه کار می‌کند. */
 
+import { photoTexture } from './scene.js';
+
 const DEFAULT_PALETTE = {
   sign: 'حجره', sky: '#f4e8d4', wall: '#d9a86c', wood: '#8a5a2b',
   accent: '#0f5c4d', lantern: '#ffd98a', ground: '#d8c3a0',
@@ -178,6 +180,26 @@ async function build(host, controller, opts) {
   lintel.position.set(0, 2.42, -1.28);
   scene.add(lintel); disposables.push(lintel.geometry, lintel.material);
 
+  /* پوستر کالای همین فروشنده روی دیوار پشت حجره: عکس کالا، یا نام کالا اگر عکسی نباشد */
+  const poster = opts.poster || null;
+  if (poster && (poster.photo || poster.title)) {
+    const posterMat = new THREE.MeshBasicMaterial({ color: palette.lantern });
+    const posterGeometry = poster.photo ? new THREE.PlaneGeometry(0.8, 0.8) : new THREE.PlaneGeometry(1.1, 0.28);
+    const posterMesh = new THREE.Mesh(posterGeometry, posterMat);
+    posterMesh.position.set(1.2, 1.55, -3.56);
+    scene.add(posterMesh); disposables.push(posterGeometry, posterMat);
+    const texturePromise = poster.photo
+      ? photoTexture(THREE, poster.photo)
+      : Promise.resolve(signCanvas(THREE, poster.title, palette));
+    texturePromise.then((texture) => {
+      if (!controller.alive) { texture.dispose(); return; }
+      posterMat.map = texture;
+      posterMat.color.set(0xffffff);
+      posterMat.needsUpdate = true;
+      disposables.push(texture);
+    }).catch(() => {});
+  }
+
   /* ---------- آدم‌ها ---------- */
   const persons = Array.isArray(palette.persons) && palette.persons.length ? palette.persons : DEFAULT_PALETTE.persons;
 
@@ -313,6 +335,7 @@ async function build(host, controller, opts) {
   observer.observe(host);
 
   controller.dispose = () => {
+    controller.alive = false;
     cancelAnimationFrame(frame);
     observer.disconnect();
     for (const customer of customers) customer.bubble.remove();
