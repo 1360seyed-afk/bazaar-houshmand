@@ -10,8 +10,8 @@
 ## ۲. اجرای طرح پایگاه‌داده
 1. در داشبورد، **SQL Editor ← New query** را باز کن.
 2. کل محتوای [`schema.sql`](./schema.sql) را بچسبان و **Run** بزن.
-3. سپس فایل‌های پوشهٔ [`migrations`](./migrations) را به‌ترتیب نام در queryهای جداگانه اجرا کن؛ این مرحله برای پایگاه‌دادهٔ موجود هم لازم است. مهاجرت `20261214_security_storage_delivery.sql` را اگر `create extension pg_cron` خطا داد، بعد از فعال‌کردن pg_cron از **Database ← Extensions** دوباره اجرا کن.
-4. در **Table Editor** باید جدول‌های `profiles`، `listings`، `requests`، `deals`، `deal_offers`، `seller_reviews`، `delivery_contacts`، `group_pledges`، `reports` و `notifications` را ببینی. در **Storage** باید bucket عمومی `listing-photos` ساخته شده باشد و job انقضا با نام `bazaar-expire-surplus` در بخش Cron دیده شود.
+3. سپس فایل‌های پوشهٔ [`migrations`](./migrations) را به‌ترتیب نام در queryهای جداگانه اجرا کن؛ این مرحله برای پایگاه‌دادهٔ موجود هم لازم است. مهاجرت `20261214_security_storage_delivery.sql` را اگر `create extension pg_cron` خطا داد، بعد از فعال‌کردن pg_cron از **Database ← Extensions** دوباره اجرا کن. دو مهاجرت جست‌وجو و سخت‌سازی هر دو با تاریخ `20261214` شروع می‌شوند؛ اول `20261214_search_pagination.sql` و بعد `20261214_security_storage_delivery.sql` را اجرا کن (یا از `supabase db push` استفاده کن که خودش ترتیب را می‌آورد).
+4. در **Table Editor** باید جدول‌های `profiles`، `listings`، `requests`، `deals`، `deal_offers`، `seller_reviews`، `delivery_contacts`، `group_pledges`، `reports`، `push_subscriptions` و `notifications` را ببینی. در **Storage** باید bucket عمومی `listing-photos` ساخته شده باشد و در **Database ← Cron** دو job با نام‌های `bazaar-expire-surplus` و `remind-harvest-ready` دیده شود.
 
 ## ۳. اتصال برنامه
 فایل `js/config.js` را باز کن و دو مقدار را بگذار:
@@ -27,6 +27,20 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOi...';
 - در **Authentication ← Providers ← Email**، گزینهٔ **Confirm email** را خاموش کن تا بعد از ثبت‌نام مستقیم وارد شوی. (اینترنت ایمیل در ایران همیشه مطمئن نیست.)
 - در **Authentication ← URL Configuration**، نشانی سایت را در `Site URL` بگذار.
 
+## ۵. Edge Functionها و کلیدها
+دو تابع در [`functions`](./functions) هست و هیچ کلیدی در کد یا مرورگر نیست:
+
+```bash
+supabase functions deploy assistant --project-ref <ref>
+supabase functions deploy notify-push --project-ref <ref>
+supabase secrets set OPENAI_API_KEY=... VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... \
+  VAPID_SUBJECT=mailto:you@example.com WEBHOOK_SECRET=... --project-ref <ref>
+```
+
+- `assistant` پاسخ مدل زبانی را با دادهٔ زندهٔ بازار می‌سازد (سقف ۲۰ پرسش در دقیقه برای هر IP). تا ثبت نشدن `OPENAI_API_KEY`، برنامه همان پاسخ محلی را نشان می‌دهد.
+- `notify-push` اعلان گوشی را برای همهٔ دستگاه‌های همان کاربر می‌فرستد. برای فعال‌شدن، در **Database ← Webhooks** یک webhook روی `notifications` برای `INSERT` بساز که به `https://<ref>.supabase.co/functions/v1/notify-push` با هدر `x-webhook-secret` برابر با همان `WEBHOOK_SECRET` برود. کلید عمومی VAPID باید در `js/config.js` هم باشد (`npx web-push generate-vapid-keys`).
+- همین دو کار از GitHub هم انجام می‌شود: `.github/workflows/deploy-functions.yml` با secretهای `SUPABASE_ACCESS_TOKEN` و `SUPABASE_PROJECT_REF` (و کلیدهای بالا) تابع‌ها را مستقر و secretها را ثبت می‌کند؛ اگر secretها خالی باشند job رد می‌شود.
+
 ## ۵. بررسی
 1. سایت را باز کن. نوار بالای صفحه باید سبز و «متصل به Supabase» شود.
 2. از «حساب من» ثبت‌نام کن.
@@ -38,6 +52,10 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOi...';
    `insert into public.deals (seller_id, buyer_id, unit_price, quantity, status) select owner_id, auth.uid(), 1000, 1, 'accepted' from public.listings limit 1;`
 8. تحویل و امتیاز: ثبت مستقیم امتیاز پیش از تأیید تحویل باید با خطای RLS رد شود؛ پس از زدن «تحویل گرفتم» (`deals.delivered_at`)، امتیاز در `seller_reviews` ثبت می‌شود.
 9. گزارش تخلف: روی کارت کالا «گزارش» را بزن و دلیل بنویس؛ ردیف در `reports` می‌آید. همان کالا را با همان حساب دوباره گزارش کن؛ پیام «قبلاً این مورد را گزارش دادی» می‌آید.
+10. جست‌وجو و صفحه‌بندی: در بازار واژهٔ «خرم» را بنویس؛ نتیجه از RPC `search_listings` می‌آید. در **SQL Editor** این را هم امتحان کن و باید چند ردیف برگرداند: `select title, city from public.search_listings('خرم', null, null, null, null, 5, 0);`
+11. دستیار: اگر `OPENAI_API_KEY` ثبت شده باشد، در صفحهٔ دستیار پاسخ با برچسب «از مدل زبانی» می‌آید؛ اگر نباشد، پاسخ محلی می‌ماند و صفحه خطا نمی‌دهد.
+12. اعلان گوشی: در «حساب من» دکمهٔ «فعال‌کردن اعلان گوشی» را بزن (نیاز به کلید VAPID و نصب PWA روی نشانی https دارد)؛ ردیف در `push_subscriptions` بیاید و با یک اعلان تازه پیام روی گوشی بیاید.
+13. اعلان بسته‌شدن آگهی: یک آگهی «فروش فوری مازاد» با مهلت گذشته بساز؛ job `bazaar-expire-surplus` آن را `closed` می‌کند و در «اعلان‌ها» پیام بسته‌شدن می‌آید.
 
 ## نکته‌های امنیتی
 - RLS روی جدول‌ها فعال است: مهمان فقط کالا و درخواست فعال را می‌خواند، و پیشنهادها و معامله را فقط دو طرف آن می‌بینند.

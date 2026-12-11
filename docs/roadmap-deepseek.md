@@ -174,3 +174,21 @@
 3. **ورود با شمارهٔ موبایل (OTP)**: بدون سرویس پیامک ممکن نیست؛ اگر خواستی، از کاوه‌نگار یا SMS.ir استفاده کن و برایم بگو تا دستورش را مثل بقیه بنویسم.
 4. **Secret های GitHub**: در مخزن ← Settings ← Secrets and variables ← Actions، مقدارهای SUPABASE_ACCESS_TOKEN و (بعد از دستور ۳) OPENAI_API_KEY را وارد کن.
 5. اعلان Issue خودکار: Issue شمارهٔ ۲ (مربوط به باگ قبلی QA که اصلاح شده) را می‌توانی در GitHub ببندی.
+
+
+---
+
+## وضعیت پیاده‌سازی
+
+شش بستهٔ این سند پیاده و روی پروژهٔ Supabase اعمال شده است. فایل‌های تازه در `supabase/migrations/` و `supabase/functions/` هستند؛ شمارهٔ تاریخ فایل‌ها ممکن است با متن دستورها یکی نباشد.
+
+| بسته | وضعیت | فایل‌ها |
+|---|---|---|
+| ۱ جست‌وجو و صفحه‌بندی | انجام شد | `20261214_search_pagination.sql` (RPC `search_listings` با ایندکس trigram)، `js/api.js`، `js/app.js` (تأخیر ۳۰۰ میلی‌ثانیه، دکمهٔ «بیشتر ببین»، ۲۰ کالا در هر صفحه) |
+| ۲ عکس در Storage | انجام شد | باکت عمومی `listing-photos` در `20261214_security_storage_delivery.sql`، `uploadPhoto` در `js/api.js` |
+| ۳ دستیار واقعی | انجام شد | `supabase/functions/assistant/index.ts`، `askAssistantRemote` در `js/api.js`، `.github/workflows/deploy-functions.yml` |
+| ۴ pg_cron | انجام شد | jobهای `bazaar-expire-surplus` (هر ۱۵ دقیقه) و `remind-harvest-ready` (روزانه) در `20261216_scheduled_jobs.sql` |
+| ۵ گزارش تخلف و سقف پیشنهاد | انجام شد | جدول `reports` و تریگر `limit_offer_rate` در `20261214_security_storage_delivery.sql` |
+| ۶ Web Push | انجام شد | `20261217_push_subscriptions.sql`، `supabase/functions/notify-push/index.ts`، هندلر push در `service-worker.js`، دکمهٔ «فعال‌کردن اعلان گوشی» |
+
+کلیدهایی که باید ثبت شوند: `OPENAI_API_KEY` (دستیار)، `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` و `WEBHOOK_SECRET` (اعلان گوشی). جزئیات در `README.md` بخش «کلیدها و secretها» و در `supabase/README.md`.
