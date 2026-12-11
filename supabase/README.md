@@ -11,7 +11,7 @@
 1. در داشبورد، **SQL Editor ← New query** را باز کن.
 2. کل محتوای [`schema.sql`](./schema.sql) را بچسبان و **Run** بزن.
 3. سپس فایل‌های پوشهٔ [`migrations`](./migrations) را به‌ترتیب نام در queryهای جداگانه اجرا کن؛ این مرحله برای پایگاه‌دادهٔ موجود هم لازم است. مهاجرت `20261214_security_storage_delivery.sql` را اگر `create extension pg_cron` خطا داد، بعد از فعال‌کردن pg_cron از **Database ← Extensions** دوباره اجرا کن. دو مهاجرت جست‌وجو و سخت‌سازی هر دو با تاریخ `20261214` شروع می‌شوند؛ اول `20261214_search_pagination.sql` و بعد `20261214_security_storage_delivery.sql` را اجرا کن (یا از `supabase db push` استفاده کن که خودش ترتیب را می‌آورد).
-4. در **Table Editor** باید جدول‌های `profiles`، `listings`، `requests`، `deals`، `deal_offers`، `seller_reviews`، `delivery_contacts`، `group_pledges`، `reports`، `push_subscriptions` و `notifications` را ببینی. در **Storage** باید bucket عمومی `listing-photos` ساخته شده باشد و در **Database ← Cron** دو job با نام‌های `bazaar-expire-surplus` و `remind-harvest-ready` دیده شود.
+4. در **Table Editor** باید جدول‌های `profiles`، `listings`، `requests`، `deals`، `deal_offers`، `seller_reviews`، `delivery_contacts`، `group_pledges`، `reports`، `push_subscriptions`، `homepage_config` و `notifications` را ببینی. در **Storage** باید bucket عمومی `listing-photos` ساخته شده باشد و در **Database ← Cron** دو job با نام‌های `bazaar-expire-surplus` و `remind-harvest-ready` دیده شود.
 
 ## ۳. اتصال برنامه
 فایل `js/config.js` را باز کن و دو مقدار را بگذار:
@@ -56,6 +56,7 @@ supabase secrets set OPENAI_API_KEY=... VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=.
 11. دستیار: اگر `OPENAI_API_KEY` ثبت شده باشد، در صفحهٔ دستیار پاسخ با برچسب «از مدل زبانی» می‌آید؛ اگر نباشد، پاسخ محلی می‌ماند و صفحه خطا نمی‌دهد.
 12. اعلان گوشی: در «حساب من» دکمهٔ «فعال‌کردن اعلان گوشی» را بزن (نیاز به کلید VAPID و نصب PWA روی نشانی https دارد)؛ ردیف در `push_subscriptions` بیاید و با یک اعلان تازه پیام روی گوشی بیاید.
 13. اعلان بسته‌شدن آگهی: یک آگهی «فروش فوری مازاد» با مهلت گذشته بساز؛ job `bazaar-expire-surplus` آن را `closed` می‌کند و در «اعلان‌ها» پیام بسته‌شدن می‌آید.
+14. صفحهٔ شروع زنده: با حساب فروشنده‌ای که امروز یک کالا ثبت کرده، صفحه را از نو باز کن؛ در صفحهٔ شروع باید خوش‌آمدگویی «خدا برکت بده بهت … آقا»، تابلوی سه‌بعدی «حجره <نام خانوادگی>» و یادداشت روزانه را ببینی. اگر برای دستهٔ همان کالا درخواست خریدی از حساب دیگری ثبت شده باشد، مشتری پشت در ایستاده و درخواستش در باکس ابری نشان داده می‌شود؛ با لمس آن، مودال پیشنهاد قیمت (پنل فروش) باز می‌شود. برای عوض‌کردن متن‌ها، در **Table Editor ← homepage_config** ستون‌های `greeting` (مثلاً `template`)، `daily_notes` و `bazaar` را ویرایش کن؛ از سمت سایت خواندنی است و نوشتن از سایت بسته است.
 
 ## نکته‌های امنیتی
 - RLS روی جدول‌ها فعال است: مهمان فقط کالا و درخواست فعال را می‌خواند، و پیشنهادها و معامله را فقط دو طرف آن می‌بینند.

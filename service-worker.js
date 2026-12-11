@@ -2,11 +2,11 @@
    صفحه بدون دانلود دوباره باز شود. درخواست‌های سرور (Supabase) هرگز کش نمی‌شوند
    تا قیمت‌ها و پیشنهادها همیشه تازه بمانند. */
 
-const CACHE = 'bazaar-houshmand-v3';
+const CACHE = 'bazaar-houshmand-v4';
 const ASSETS = [
   'index.html', 'styles.css', 'manifest.json', 'icon.svg',
   'assets/cartons.jpg', 'assets/chair.jpg', 'assets/cups.png', 'assets/dates.jpg', 'assets/sugar.jpg',
-  'js/app.js', 'js/api.js', 'js/config.js', 'js/content.js', 'js/nodes.js', 'js/scene.js', 'js/showcase.js', 'js/welcome.js',
+  'js/app.js', 'js/api.js', 'js/bazaar.js', 'js/config.js', 'js/content.js', 'js/nodes.js', 'js/scene.js', 'js/showcase.js', 'js/welcome.js',
   'vendor/three.module.min.js'
 ];
 

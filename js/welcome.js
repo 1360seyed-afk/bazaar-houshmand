@@ -1,10 +1,20 @@
-/* صفحهٔ اول: همان صحنهٔ سه‌بعدی اتم با عکس‌های واقعی کالاها که در صفحهٔ خانه است،
-   خوش‌آمد صوتی فارسی و چند پرسش کوتاه برای شروع ثبت‌نام. */
+/* صفحهٔ شروع: خوش‌آمدگویی نام‌دار (مثل «خدا برکت بده بهت محسن آقا»، از داشبورد قابل ویرایش)،
+   یادداشت روزانهٔ چرخشی و صحنهٔ سه‌بعدی حجره در بازار سنتی. مشتریِ خریدار پشت در حجره
+   ایستاده و درخواستش را در باکس ابری بیان می‌کند؛ با لمس آن، پنل پیشنهاد قیمت باز می‌شود
+   تا فروشنده ادامهٔ مراحل فروش (چانه‌زنی، پذیرش، تحویل) را دنبال کند.
+   راهنمای صوتی و ثبت‌نام هم مثل قبل با دکمهٔ «راهنمای صوتی» کار می‌کند. */
 
-import { mountHeroScene, unmountHeroScene } from './scene.js';
+import { api, HOME_DEFAULT } from './api.js';
+import { mountBazaarScene } from './bazaar.js';
 
 const ROLE_KEY = 'bazaar-role';
+const GREETED_KEY = 'bazaar-greeted-for';
+let homeConfig = null;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const faNumber = (n) => new Intl.NumberFormat('fa-IR').format(Number(n) || 0);
+const AMP = String.fromCharCode(38);
+const ESCAPE_MAP = { '&': `${AMP}amp;`, '<': `${AMP}lt;`, '>': `${AMP}gt;`, '"': `${AMP}quot;`, "'": `${AMP}#39;` };
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPE_MAP[c] || c);
 
 let stopListening = null;
 
@@ -59,22 +69,84 @@ function listen() {
   });
 }
 
-export function initWelcome({ openAccount } = {}) {
+/* ---------- دادهٔ صفحهٔ شروع: تنظيم داشبودنی + نمای فروشنده ---------- */
+
+function familyName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : '';
+}
+
+/* خوش‌آمدگویی: بعد از ثبت هر کالای تازه، در بازشدن بعدی اپ یک‌بار نشان داده می‌شود.
+   تصمیم برای هر نشست یک‌بار گرفته می‌شود تا با رندرهای بعدی پیام نپرد. */
+const greetingDecision = {};
+function greetingFor(snap) {
+  const cfg = homeConfig?.greeting;
+  if (!cfg || cfg.enabled === false) return '';
+  const user = snap.user;
+  if (!user?.name) return '';
+  const mine = snap.listings.filter((item) => item.ownerId === user.id && item.createdAt);
+  if (!mine.length) return '';
+  const lastListing = mine.reduce((latest, item) => (item.createdAt > latest ? item.createdAt : latest), '');
+  if (!(user.id in greetingDecision)) {
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem(GREETED_KEY) || '{}') || {}; } catch { seen = {}; }
+    const fresh = seen[user.id] !== lastListing;
+    greetingDecision[user.id] = fresh;
+    if (fresh) {
+      try { localStorage.setItem(GREETED_KEY, JSON.stringify({ ...seen, [user.id]: lastListing })); } catch { /* بی‌اهمیت */ }
+    }
+  }
+  if (!greetingDecision[user.id]) return '';
+  const template = String(cfg.template || HOME_DEFAULT.greeting.template);
+  const firstName = String(user.name).trim().split(/\s+/)[0] || user.name;
+  return template.replace('{name}', firstName);
+}
+
+function dailyNoteText() {
+  const notes = homeConfig?.dailyNotes;
+  if (!Array.isArray(notes) || !notes.length) return '';
+  const day = Math.floor(Date.now() / 86400000);
+  return String(notes[day % notes.length]);
+}
+
+/* مشتری‌های پشت در: خریدارانی که برای دستهٔ کالاهای همین فروشنده درخواست ثبت کرده‌اند. */
+function customersFor(snap) {
+  const userId = snap.user?.id;
+  if (!userId) return [];
+  const categories = new Set(snap.listings.filter((item) => item.ownerId === userId).map((item) => item.category));
+  if (!categories.size) return [];
+  return (snap.requests || [])
+    .filter((req) => req.buyerId && req.buyerId !== userId && categories.has(req.category))
+    .slice(0, 3)
+    .map((req) => ({
+      id: req.id,
+      title: escapeHtml(req.title),
+      line: `${faNumber(req.quantity)} ${escapeHtml(req.unit || 'عدد')}`
+        + (req.budget != null ? ` · اگر به قیمت ${faNumber(req.budget)} تومان بهم بدی` : ''),
+      buyer: `خریدار: ${escapeHtml(req.buyerName || 'بازار')}`
+    }));
+}
+
+export function initWelcome({ openAccount, openEntry, openSell, getSnapshot } = {}) {
   const layer = document.getElementById('welcomeLayer');
   if (!layer) return;
 
   const stage = document.getElementById('welcomeStage');
   const title = document.getElementById('welcomeTitle');
   const note = document.getElementById('welcomeNote');
+  const greeting = document.getElementById('welcomeGreeting');
+  const daily = document.getElementById('welcomeDailyNote');
   const status = document.getElementById('welcomeStatus');
   const actions = document.getElementById('welcomeActions');
   const skip = document.getElementById('welcomeSkip');
   const role = localStorage.getItem(ROLE_KEY);
+  let bazaar = null;
+  let mountedFor = null;
+  let mountedPalette = null;
   let profileName = '';
   let roleDone = false;
   let methodDone = false;
   let introStarted = false;
-  let hero = null;
 
   function show(html) {
     actions.innerHTML = html;
@@ -89,13 +161,68 @@ export function initWelcome({ openAccount } = {}) {
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     layer.hidden = true;
     document.body.classList.remove('welcome-open');
-    unmountHeroScene('welcomeStage');
-    hero = null;
+    bazaar?.dispose();
+    bazaar = null;
+    mountedFor = null;
   }
 
   function finish({ mode, name }) {
     close();
     if (openAccount) openAccount({ name: name || profileName, mode });
+  }
+
+  function mountScene(snap, customers) {
+    const signText = snap.user?.name ? `حجره ${familyName(snap.user.name)}` : 'بازار هوشمند';
+    bazaar = mountBazaarScene(stage, {
+      signText,
+      customers,
+      palette: homeConfig?.bazaar,
+      onCustomerTap: (id) => { close(); if (openSell) openSell(id); }
+    });
+    mountedFor = snap.user?.id || null;
+    mountedPalette = JSON.stringify(homeConfig?.bazaar || null);
+  }
+
+  function paintStart() {
+    const snap = getSnapshot ? getSnapshot() : { user: null, listings: [], requests: [] };
+    const greetingText = greetingFor(snap);
+    if (greeting) { greeting.hidden = !greetingText; greeting.textContent = greetingText; }
+    const noteText = dailyNoteText();
+    if (daily) { daily.hidden = !noteText; daily.textContent = noteText; }
+    const customers = customersFor(snap);
+    if (bazaar && mountedFor === (snap.user?.id || null) && mountedPalette === JSON.stringify(homeConfig?.bazaar || null)) {
+      bazaar.setCustomers(customers);
+    } else {
+      bazaar?.dispose();
+      mountScene(snap, customers);
+    }
+    if (snap.user) {
+      title.textContent = `حجرهٔ شما در بازار هوشمند`;
+      note.textContent = customers.length
+        ? `${faNumber(customers.length)} مشتری پشت در حجره منتظرند؛ روی باکس ابری بزن تا وارد پنل فروش شوی.`
+        : 'حجرهٔ شما باز است؛ کالای تازه ثبت کن یا بازار را ببین.';
+      show(`<div class="welcome-choices">
+          <button class="welcome-btn" type="button" data-quick="listing">＋ ثبت کالا</button>
+          <button class="welcome-btn welcome-btn-ghost" type="button" data-quick="request">ثبت درخواست خرید</button>
+          <button class="welcome-btn welcome-btn-ghost" type="button" data-view="market">ورود به بازار</button>
+        </div>
+        <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'برای دیدن حجرهٔ خودت با نام خودت وارد حساب شو.'}</p>`);
+    } else {
+      title.textContent = 'از بازار سنتی تا بازار هوشمند';
+      note.textContent = 'بازار شلوغ و سنتی، آرام‌آرام به بازاری مرتب و هوشمند تبدیل می‌شود؛ حجره، تابلو و خریداران را تماشا کن.';
+      show(`<div class="welcome-choices">
+          <button class="welcome-btn" type="button" data-view="account">ورود / ساخت حساب</button>
+          <button class="welcome-btn welcome-btn-ghost" type="button" data-view="market">ورود به بازار</button>
+        </div>
+        <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'مهمانی؛ برای دیدن حجره و مشتری‌های خودت وارد حساب شو.'}</p>
+        <button class="welcome-link" type="button" data-start>راهنمای صوتی و ثبت‌نام</button>`);
+    }
+  }
+
+  function loadConfig() {
+    return api.getHomeConfig()
+      .then((config) => { homeConfig = config || homeConfig; return homeConfig; })
+      .catch(() => null);
   }
 
   async function askRole(shouldSpeak = true) {
@@ -193,6 +320,13 @@ export function initWelcome({ openAccount } = {}) {
   }
 
   layer.addEventListener('click', (event) => {
+    const quick = event.target.closest('[data-quick]');
+    if (quick) { close(); if (openEntry) openEntry(quick.dataset.quick); return; }
+    const enter = event.target.closest('[data-welcome-enter]');
+    if (enter) { close(); return; }
+    /* پیوندهای نما (حساب، بازار) اول لایهٔ شروع را می‌بندند؛ خود کلیک به نویگیشن اصلی می‌رسد. */
+    const viewLink = event.target.closest('[data-view]');
+    if (viewLink) { close(); return; }
     const roleButton = event.target.closest('[data-role]');
     if (roleButton) { chooseRole(roleButton.dataset.role); return; }
     const roleVoice = event.target.closest('[data-role-voice]');
@@ -211,13 +345,12 @@ export function initWelcome({ openAccount } = {}) {
     if (introStarted || layer.hidden) return;
     introStarted = true;
     show('<p class="welcome-loading">بازار سنتی در حال تبدیل به بازار هوشمند است…</p>');
-    hero?.expand();
     setStatus('');
     title.textContent = 'بازار هوشمند، شفاف و بی‌واسطه';
     note.textContent = 'اگر صدا پخش نشد، یعنی مرورگر اجازهٔ صدا یا میکروفن نداده؛ با دکمه‌ها ادامه بده.';
-    const greeting = speak('به اپلیکیشن بازار هوشمند خوش آمدید. من دستیار صوتی اپلیکیشن هوشمند بازار هستم. شما خریدار هستید یا فروشنده؟');
+    const voiceIntro = speak('به اپلیکیشن بازار هوشمند خوش آمدید. من دستیار صوتی اپلیکیشن هوشمند بازار هستم. شما خریدار هستید یا فروشنده؟');
     Promise.race([
-      Promise.all([greeting, delay(2600)]),
+      Promise.all([voiceIntro, delay(2600)]),
       delay(12000)
     ]).then(() => askRole(false));
   }
@@ -231,17 +364,17 @@ export function initWelcome({ openAccount } = {}) {
   window.addEventListener('pointerdown', startOnFirstTouch, true);
   window.addEventListener('keydown', startOnFirstTouch, true);
 
+  /* دادهٔ تازه (ورود کاربر، کالای تازه، درخواست تازه) صحنه و خوش‌آمدگویی را به‌روز می‌کند. */
+  window.addEventListener('bazaar-welcome-data', () => {
+    if (layer.hidden) return;
+    paintStart();
+  });
+
   function start() {
     layer.hidden = false;
     document.body.classList.add('welcome-open');
-    hero = mountHeroScene(stage, { intro: true });
-    setStatus('');
-    title.textContent = 'از بازار سنتی تا بازار هوشمند';
-    note.textContent = 'بازار شلوغ و سنتی، آرام‌آرام به بازاری مرتب و هوشمند تبدیل می‌شود. صدا با اولین لمس پخش می‌شود.';
-    show(`<div class="welcome-choices">
-        <button class="welcome-btn" type="button" data-start>شروع با صدا</button>
-      </div>
-      <p class="welcome-hint">${role ? 'خوش برگشتی؛ می‌توانی مستقیم وارد شوی.' : 'هر جای صفحه را لمس کن تا خوش‌آمد پخش شود؛ یا دکمهٔ «شروع با صدا» را بزن.'}</p>`);
+    paintStart();
+    loadConfig().then(() => paintStart());
   }
 
   start();

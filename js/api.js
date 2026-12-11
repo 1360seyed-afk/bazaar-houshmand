@@ -67,6 +67,25 @@ export function pledgedSum(pledges, listingId) {
     .reduce((n, p) => n + Number(p.quantity || 0), 0);
 }
 
+/* ---------- صفحهٔ شروع: تنظيم‌های داشبودنی (خوش‌آمدگویی، یادداشت روزانه، صحنهٔ حجره) ---------- */
+export const HOME_DEFAULT = {
+  greeting: { enabled: true, template: 'خدا برکت بده بهت {name} آقا', requireListingToday: true },
+  dailyNotes: [
+    'حجرهٔ کوچکِ امروز، بازار بزرگِ فردا را می‌سازد.',
+    'قیمت شفاف، خریدار همیشگی می‌آورد.',
+    'امروز یک درخواست خرید تازه داری؟ در حجره را روشن نگه دار.',
+    'کالای تازه‌ات را ثبت کن؛ خریدار همان دسته منتظر است.'
+  ],
+  bazaar: { sign: 'حجره', sky: '#f4e8d4', wall: '#d9a86c', wood: '#8a5a2b', accent: '#0f5c4d', lantern: '#ffd98a', ground: '#d8c3a0', persons: ['#2f4858', '#7d5ba6', '#0f5c4d'] }
+};
+function mapHomeConfig(row) {
+  return {
+    greeting: row?.greeting && typeof row.greeting === 'object' ? row.greeting : HOME_DEFAULT.greeting,
+    dailyNotes: Array.isArray(row?.daily_notes) && row.daily_notes.length ? row.daily_notes : HOME_DEFAULT.dailyNotes,
+    bazaar: row?.bazaar && typeof row.bazaar === 'object' ? row.bazaar : HOME_DEFAULT.bazaar
+  };
+}
+
 /* ---------- حالت نمایشی ---------- */
 
 const demoSeed = {
@@ -429,6 +448,14 @@ const demoApi = {
   },
   /* دستیار به سرور وصل نیست؛ پاسخ محلی در js/app.js ساخته می‌شود. */
   async askAssistantRemote() { return null; },
+  /* صفحهٔ شروع: در حالت نمایشی همان تنظيم پیش‌فرض؛ با ذخیرهٔ دستی در مرورگر قابل آزمیشن. */
+  async getHomeConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('bazaar-houshmand-home-config') || 'null');
+      if (saved && typeof saved === 'object') return mapHomeConfig(saved);
+    } catch { /* بی‌اهمیت */ }
+    return mapHomeConfig(null);
+  },
   /* اعلان گوشی در حالت نمایشی معنی ندارد. */
   async registerPush() { return null; },
   async uploadPhoto(dataUrl) { return isDataUrl(dataUrl) ? dataUrl : String(dataUrl || ''); },
@@ -788,6 +815,16 @@ const supabaseApi = {
     const data = await response.json();
     if (!data?.answer) throw new Error('پاسخ دستیار خالی بود.');
     return { answer: String(data.answer), source: data.source === 'ai' ? 'ai' : 'local' };
+  },
+  /* تنظيم صفحهٔ شروع از جدول داشبودنی؛ اگر جدول ساخته نشده باشد، همان پیش‌فرض‌ها می‌ماند. */
+  async getHomeConfig() {
+    const sb = await client();
+    const { data, error } = await sb.from('homepage_config').select('greeting, daily_notes, bazaar').eq('id', 1).maybeSingle();
+    if (error) {
+      console.warn('تنظيم صفحهٔ شروع بارگذاری نشد:', error.message);
+      return mapHomeConfig(null);
+    }
+    return mapHomeConfig(data);
   },
   /* ثبت اشتراک اعلان گوشی برای همین کاربر (RLS فقط ردیف خودش را می‌پذیرد). */
   async registerPush(subscription) {

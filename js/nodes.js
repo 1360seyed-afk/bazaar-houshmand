@@ -26,9 +26,15 @@ async function textureFor(THREE, item) {
   const context = canvas.getContext('2d');
   const cover = new Image();
   const source = item.photo || buildCover(item, true);
+  // عکس‌های Supabase از دامنهٔ دیگری می‌آیند؛ بدون CORS، بوم آلوده می‌شود و WebGL بافت را نمی‌پذیرد.
+  cover.crossOrigin = 'anonymous';
   cover.src = source;
   try {
-    await cover.decode();
+    // اگر عکسی دیر کرد یا نیامد، کارت رنگی می‌ماند و گالری از حالت «در حال آماده‌سازی» بیرون می‌آید.
+    await Promise.race([
+      cover.decode(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000))
+    ]);
     const scale = Math.max(512 / cover.width, 420 / cover.height);
     context.drawImage(
       cover,

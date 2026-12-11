@@ -942,6 +942,8 @@ async function refresh() {
   } finally {
     state.loading = false;
     render();
+    /* صفحهٔ شروع (در صورت باز بودن) با دادهٔ تازه به‌روز می‌شود */
+    window.dispatchEvent(new CustomEvent('bazaar-welcome-data'));
   }
 }
 
@@ -1798,4 +1800,25 @@ refresh().then(() => {
   api.onAuth(() => { refresh(); });
 });
 
-initWelcome({ openAccount: openWelcomeAccount });
+function openSellFromWelcome(requestId) {
+  const req = state.requests.find((item) => item.id === requestId);
+  if (!req) return;
+  if (!state.user) {
+    showToast('برای پاسخ به درخواست خریدار اول وارد حساب شو.');
+    setView('account');
+    return;
+  }
+  const parties = dealParties(null, req);
+  if (parties.sellerId === parties.buyerId) {
+    showToast('این درخواست از خودت است.');
+    return;
+  }
+  openDealModal({ req });
+}
+
+initWelcome({
+  openAccount: openWelcomeAccount,
+  openEntry: (kind) => { openEntryModal(kind); },
+  openSell: openSellFromWelcome,
+  getSnapshot: () => ({ user: state.user, listings: state.listings, requests: state.requests })
+});

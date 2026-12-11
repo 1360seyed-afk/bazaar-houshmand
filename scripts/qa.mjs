@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const root = process.cwd();
 const failures = [];
-const javascripts = ['js/app.js', 'js/welcome.js', 'js/scene.js', 'js/api.js', 'js/content.js', 'js/config.js', 'js/nodes.js', 'js/showcase.js'];
+const javascripts = ['js/app.js', 'js/welcome.js', 'js/bazaar.js', 'js/scene.js', 'js/api.js', 'js/content.js', 'js/config.js', 'js/nodes.js', 'js/showcase.js'];
 
 function ok(message) {
   console.log(`PASS — ${message}`);
@@ -31,7 +31,8 @@ const required = [
   'supabase/migrations/20261211_deal_negotiation.sql', 'supabase/migrations/20261212_deal_negotiation_hardening.sql',
   'supabase/migrations/20261213_trust_logistics.sql', 'supabase/migrations/20261214_security_storage_delivery.sql',
   'supabase/migrations/20261214_search_pagination.sql', 'supabase/migrations/20261216_scheduled_jobs.sql',
-  'supabase/migrations/20261217_push_subscriptions.sql',
+  'supabase/migrations/20261217_push_subscriptions.sql', 'supabase/migrations/20261218_homepage_backstage.sql',
+  'js/bazaar.js',
   'supabase/functions/assistant/index.ts', 'supabase/functions/notify-push/index.ts',
   '.github/workflows/deploy-functions.yml',
   'manifest.json', 'service-worker.js', 'icon.svg'
@@ -94,7 +95,8 @@ const keyFunctions = {
   'js/content.js': ['buildCover', 'buildContent', 'editMedia', 'inferCategory'],
   'js/app.js': ['askAssistant', 'speakPlatformReport', 'platformReport', 'toggleVoice'],
   'js/welcome.js': ['initWelcome'],
-  'js/scene.js': ['mountHeroScene']
+  'js/scene.js': ['mountHeroScene'],
+  'js/bazaar.js': ['mountBazaarScene']
 };
 for (const [file, names] of Object.entries(keyFunctions)) {
   const text = scriptText[file] || '';
@@ -170,8 +172,8 @@ if (/async confirmDelivery/.test(apiText) && /async submitReport/.test(apiText) 
 else fail('بخشی از API تحویل، گزارش، عکس یا لغو رزرو وجود ندارد');
 if (/data-action="confirm-delivery"/.test(appText) && /data-action="report-listing"/.test(appText) && /openReportModal/.test(appText)) ok('رابط کاربری تأیید تحویل و گزارش تخلف هست');
 else fail('بخشی از رابط کاربری تحویل یا گزارش وجود ندارد');
-if (/bazaar-houshmand-v3/.test(swText)) ok('نسخهٔ کش سرویس‌کار v3 است');
-else fail('نسخهٔ کش سرویس‌کار باید v3 شود');
+if (/bazaar-houshmand-v4/.test(swText)) ok('نسخهٔ کش سرویس‌کار v4 است');
+else fail('نسخهٔ کش سرویس‌کار باید v4 شود');
 
 /* ۸ت. جست‌وجوی پایگاه‌داده، صفحه‌بندی، دستیار سرور، زمان‌بندی و اعلان گوشی */
 const pageSearchFile = 'supabase/migrations/20261214_search_pagination.sql';
@@ -221,6 +223,29 @@ if (/addEventListener\('push'/.test(swText) && /notificationclick/.test(swText))
 else fail('هندلر push یا notificationclick در سرویس‌کار نیست');
 if (has('.github/workflows/deploy-functions.yml') && /functions deploy assistant/.test(await read('.github/workflows/deploy-functions.yml'))) ok('workflow استقرار Edge Functionها هست');
 else fail('workflow استقرار Edge Functionها نیست');
+
+/* ۸ث. صفحهٔ شروع زنده: تنظيم داشبودنی، خوش‌آمدگویی و صحنهٔ حجره */
+const homeFile = 'supabase/migrations/20261218_homepage_backstage.sql';
+const homeText = has(homeFile) ? await read(homeFile) : '';
+for (const marker of ['create table if not exists public.homepage_config', 'homepage_config_read', 'daily_notes', 'greeting', 'grant select on public.homepage_config to anon, authenticated']) {
+  if (homeText.includes(marker)) ok(`مهاجرت صفحهٔ شروع شامل «${marker}» است`);
+  else fail(`مهاجرت صفحهٔ شروع «${marker}» را ندارد`);
+}
+if (!/grant (insert|update|delete) on public\.homepage_config to authenticated/.test(homeText)) ok('ویرایش تنظيم صفحهٔ شروع از سایت بسته است و فقط از داشبورد ممکن می‌شود');
+else fail('تنظیم صفحهٔ شروع نباید از سمت کاربر قابل نوشتن باشد');
+if (/async getHomeConfig/.test(apiText) && /homepage_config/.test(apiText)) ok('API تنظیم صفحهٔ شروع را از جدول داشبودنی می‌خواند');
+else fail('API خواندن تنظيم صفحهٔ شروع (getHomeConfig) وجود ندارد');
+const welcomeText = scriptText['js/welcome.js'] || '';
+if (/mountBazaarScene/.test(welcomeText) && /welcomeGreeting/.test(welcomeText) && /welcomeDailyNote/.test(welcomeText)) ok('صفحهٔ شروع صحنهٔ حجره، خوش‌آمدگویی و یادداشت روزانه را دارد');
+else fail('بخشی از صفحهٔ شروع (صحنه، خوش‌آمدگویی یا یادداشت روزانه) در welcome.js نیست');
+if (/bazaar-welcome-data/.test(welcomeText) && /bazaar-welcome-data/.test(appText) && /getSnapshot/.test(appText) && /openSellFromWelcome/.test(appText)) ok('صفحهٔ شروع با دادهٔ تازه به‌روز و لمس مشتری به پنل فروش می‌رود');
+else fail('به‌روزرسانی زندهٔ صفحهٔ شروع یا رفتن به پنل فروش کامل نیست');
+const bazaarText = scriptText['js/bazaar.js'] || '';
+if (/TorusGeometry/.test(bazaarText) && /CapsuleGeometry/.test(bazaarText) && /CanvasTexture/.test(bazaarText) && /bazaar-bubble/.test(bazaarText)) ok('صحنهٔ حجره با طاق بازار، مشتری و باکس ابری ساخته می‌شود');
+else fail('صحنهٔ سه‌بعدی حجره کامل نیست');
+const indexText2 = pageText['index.html'] || '';
+if (/id="welcomeGreeting"/.test(indexText2) && /id="welcomeDailyNote"/.test(indexText2)) ok('عناصر خوش‌آمدگویی و یادداشت روزانه در index.html هستند');
+else fail('عناصر خوش‌آمدگویی یا یادداشت روزانه در index.html نیستند');
 
 /* ۹. صفحهٔ فارسی و RTL است */
 if (/<html[^>]+lang="fa"/.test(pageText['index.html'] || '')) ok('زبان صفحهٔ اصلی فارسی است');
