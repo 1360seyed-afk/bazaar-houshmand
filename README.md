@@ -42,6 +42,8 @@
 | دستیار صوتی | ساخته شده با تشخیص گفتار خود مرورگر (بدون مدل زبانی)؛ دستورهای صوتی و پرسش صوتی در صفحهٔ دستیار |
 | اپلیکیشن موبایل | ساخته نشده؛ نسخهٔ وب روی موبایل کار می‌کند |
 | اتصال به اینستاگرام، واتس‌اپ، تلگرام، لینکدین، یوتیوب | ساخته نشده؛ هر کدام به API رسمی و تأیید کسب‌وکار نیاز دارد |
+| انتشار خودکار در شبکه‌ها با اجازهٔ مالک حجره | پایگاه‌دادهٔ Supabase ساخته شد: شرایط نسخه‌دار (`sq_publish_terms`)، قوانین و سقف هر شبکه (`sq_publish_rules`)، اجازهٔ قابل لغو مالک (`sq_publish_consents`)، زمان‌بندی (`sq_autopublish`)، دفتر رویدادها (`sq_publish_events`) و توابع `sq_owner_consents`/`sq_owner_grant_consent`/`sq_owner_revoke_consent`/`sq_set_autopublish`/`sq_due_autopublish`؛ کارگر `publish-worker` برای هر پنج شبکه (اینستاگرام، تلگرام، واتس‌اپ، بله، ایتا) با بررسی اجازه پیش از ارسال. رابط کاربری و پرامپت اجرا: [`docs/social-autopublish-prompt.md`](docs/social-autopublish-prompt.md) |
+| کتابخانهٔ عکس صنایع و اسکیل ساخت محتوا | در Supabase ساخته شد: ۱۳۰ صنعت/گروه کالا (`sq_content_industries`) با فایل Storage به مسیر `industries/<sector>/<slug>/` و ۱۰۰ جایگاه عکس ۹:۱۶ برای هر صنعت (`sq_content_images`، جمعاً ۱۳٬۰۰۰ جایگاه)، باکت `sq-content-images` و کارگر `content-images` برای آماده‌سازی عکس‌ها؛ اسکیل `sq_content_skill`، قیمت‌گذاری `sq_content_pricing`، کیف پول `sq_content_wallet_credit` و `sq_owner_wallet`، و سفارش محتوا `sq_content_order_create`/`sq_content_order_confirm_payment`/`sq_content_order_pay_wallet`/`sq_content_order_gateway_start`/`sq_owner_content_orders`؛ پرداخت از کیف پول (با اجازهٔ صریح) یا درگاه و انتشار پس از پرداخت در شبکه‌های تیک‌خورده. پرامپت اجرا: [`docs/content-studio-prompt.md`](docs/content-studio-prompt.md) |
 | بررسی روزانهٔ خودکار | ساخته شده با GitHub Actions؛ هر روز ساختار، ارجاع‌ها، ماژول‌ها و اتصال Supabase را بررسی می‌کند و در صورت خطا Issue می‌سازد |
 
 ## ساختار فایل‌ها
@@ -67,6 +69,10 @@ supabase/schema.sql     جدول‌ها، امنیت سطح سطر، تریگر�
 supabase/migrations/    مهاجرت‌های افزایشی: چانه‌زنی، اعتماد، سخت‌سازی امنیت و Storage، جست‌وجو، زمان‌بندی و اعلان گوشی
 supabase/functions/assistant/   دستیار واقعی روی سرور (Deno)؛ کلید مدل زبانی در env
 supabase/functions/notify-push/  ارسال اعلان گوشی از webhook پایگاه‌داده (Deno)
+supabase/functions/publish-worker/  کارگر انتشار خودکار در پنج شبکه با بررسی اجازهٔ مالک (Deno)
+supabase/functions/content-images/  کارگر ذخیرهٔ عکس‌های ۹:۱۶ صنایع در باکت sq-content-images (Deno)
+docs/social-autopublish-prompt.md  پرامپت اجرایی رابط کاربری انتشار خودکار برای هوش سازندهٔ اپ
+docs/content-studio-prompt.md  پرامپت اجرایی اسکیل ساخت محتوا و پرداخت حجره‌دار برای هوش سازندهٔ اپ
 supabase/README.md      مراحل راه‌اندازی، مهاجرت‌ها و secretها
 scripts/qa.mjs          بررسی ساختار، ارجاع‌ها، نماها و اتصال Supabase (بدون وابستگی)
 manifest.json / service-worker.js / icon.svg   نصب روی گوشی، کار آفلاین و دریافت اعلان گوشی

@@ -31,9 +31,10 @@ const required = [
   'supabase/migrations/20261211_deal_negotiation.sql', 'supabase/migrations/20261212_deal_negotiation_hardening.sql',
   'supabase/migrations/20261213_trust_logistics.sql', 'supabase/migrations/20261214_security_storage_delivery.sql',
   'supabase/migrations/20261214_search_pagination.sql', 'supabase/migrations/20261216_scheduled_jobs.sql',
-  'supabase/migrations/20261217_push_subscriptions.sql', 'supabase/migrations/20261218_homepage_backstage.sql', 'supabase/migrations/20261219_bazaar_stalls.sql',
-  'js/bazaar.js', 'js/plots.js', 'js/market-map.js', 'docs/stall-pricing.md',
-  'supabase/functions/assistant/index.ts', 'supabase/functions/notify-push/index.ts',
+  'supabase/migrations/20261217_push_subscriptions.sql', 'supabase/migrations/20261218_homepage_backstage.sql', 'supabase/migrations/20261219_bazaar_stalls.sql', 'supabase/migrations/20261226_social_autopublish.sql',
+  'supabase/migrations/20261227_content_studio.sql', 'supabase/migrations/20261228_content_match_fix.sql', 'supabase/migrations/20261229_content_images_final.sql',
+  'js/bazaar.js', 'js/plots.js', 'js/market-map.js', 'docs/stall-pricing.md', 'docs/social-autopublish-prompt.md', 'docs/content-studio-prompt.md',
+  'supabase/functions/assistant/index.ts', 'supabase/functions/notify-push/index.ts', 'supabase/functions/publish-worker/index.ts', 'supabase/functions/content-images/index.ts',
   '.github/workflows/deploy-functions.yml',
   'manifest.json', 'service-worker.js', 'icon.svg'
 ];
@@ -266,6 +267,44 @@ else fail('صحنهٔ سه‌بعدی حجره کامل نیست');
 const indexText2 = pageText['index.html'] || '';
 if (/id="welcomeGreeting"/.test(indexText2) && /id="welcomeDailyNote"/.test(indexText2)) ok('عناصر خوش‌آمدگویی و یادداشت روزانه در index.html هستند');
 else fail('عناصر خوش‌آمدگویی یا یادداشت روزانه در index.html نیستند');
+
+/* ۸ط. انتشار خودکار در شبکه‌های اجتماعی با اجازهٔ مالک حجره */
+const socialFile = 'supabase/migrations/20261226_social_autopublish.sql';
+const socialText = has(socialFile) ? await read(socialFile) : '';
+for (const marker of ['sq_publish_consents', 'sq_autopublish', 'sq_publish_terms', 'sq_publish_rules', 'sq_publish_events', 'sq_owner_grant_consent', 'sq_owner_revoke_consent', 'sq_set_autopublish', 'sq_due_autopublish', 'sq-autopublish-every-15min']) {
+  if (socialText.includes(marker)) ok(`مهاجرت انتشار خودکار شامل «${marker}» است`);
+  else fail(`مهاجرت انتشار خودکار «${marker}» را ندارد`);
+}
+if (/sq_publish_consent_active\(v_stall\.id, n\)/.test(socialText)) ok('پرداخت محتوا پیش از صف کردن، اجازهٔ مالک را بررسی می‌کند');
+else fail('بررسی اجازهٔ مالک در پرداخت محتوا نیست');
+const workerFile = 'supabase/functions/publish-worker/index.ts';
+const workerText = has(workerFile) ? await read(workerFile) : '';
+if (/sq_publish_consents/.test(workerText) && /consentActive\(/.test(workerText)) ok('کارگر انتشار پیش از هر ارسال دوباره اجازهٔ مالک را بررسی می‌کند');
+else fail('بررسی اجازهٔ مالک در کارگر انتشار نیست');
+if (/instagram/.test(workerText) && /whatsapp/.test(workerText) && /bale/.test(workerText) && /eitaa/.test(workerText)) ok('کارگر انتشار هر پنج شبکه (اینستاگرام، تلگرام، واتس‌اپ، بله، ایتا) را می‌شناسد');
+else fail('پشتیبانی یکی از شبکه‌ها در کارگر انتشار نیست');
+if (has('docs/social-autopublish-prompt.md') && /sq_owner_grant_consent/.test(await read('docs/social-autopublish-prompt.md'))) ok('پرامپت اجرای انتشار خودکار برای هوش سازندهٔ اپ آماده است');
+else fail('پرامپت اجرای انتشار خودکار نیست');
+
+/* ۸ی. کتابخانهٔ عکس صنایع و اسکیل ساخت محتوا */
+const contentFile = 'supabase/migrations/20261227_content_studio.sql';
+const contentText = has(contentFile) ? await read(contentFile) : '';
+for (const marker of ['sq_content_industries', 'sq_content_images', 'sq_content_pricing', 'sq_content_wallets', 'sq_content_wallet_ledger', 'sq_content_orders', 'sq_content_skill', 'sq_content_order_create', 'sq_content_order_pay_wallet', 'sq_content_order_confirm_payment', 'sq_content_dispatch', 'content-images-fill', 'sq-content-images']) {
+  if (contentText.includes(marker)) ok(`مهاجرت کتابخانهٔ عکس محتوا شامل «${marker}» است`);
+  else fail(`مهاجرت کتابخانهٔ عکس محتوا «${marker}» را ندارد`);
+}
+if (/image_target int not null default 100 check \(image_target >= 100\)/.test(contentText)) ok('هر فایل صنعت حداقل ۱۰۰ جایگاه عکس ۹:۱۶ دارد');
+else fail('سقف ۱۰۰ عکس در صنعت تضمین نشده است');
+if (/before.*p_wallet_consent|p_wallet_consent.*false/.test(contentText) && /اجازهٔ صریح حجره‌دار/.test(contentText)) ok('کسر از کیف پول فقط با اجازهٔ صریح حجره‌دار ممکن است');
+else fail('شرط اجازهٔ حجره‌دار برای کسر از کیف پول نیست');
+if (/sq_content_check_networks\(v_stall\.id, p_networks/.test(contentText)) ok('شبکه‌های تیک‌خورده پیش از سفارش بررسی می‌شوند (اجازه، حساب و عکس)');
+else fail('بررسی شبکه‌های تیک‌خورده در سفارش نیست');
+const imageWorkerFile = 'supabase/functions/content-images/index.ts';
+const imageWorkerText = has(imageWorkerFile) ? await read(imageWorkerFile) : '';
+if (/sq_content_images/.test(imageWorkerText) && /sq-content-images/.test(imageWorkerText) && /Deno\.serve/.test(imageWorkerText)) ok('کارگر content-images عکس‌های ۹:۱۶ را در باکت sq-content-images ذخیره می‌کند');
+else fail('کارگر content-images کامل نیست');
+if (has('docs/content-studio-prompt.md') && /sq_content_skill/.test(await read('docs/content-studio-prompt.md')) && /sq_content_order_create/.test(await read('docs/content-studio-prompt.md'))) ok('پرامپت اجرای اسکیل ساخت محتوا برای هوش سازندهٔ اپ آماده است');
+else fail('پرامپت اجرای اسکیل ساخت محتوا نیست');
 
 /* ۹. صفحهٔ فارسی و RTL است */
 if (/<html[^>]+lang="fa"/.test(pageText['index.html'] || '')) ok('زبان صفحهٔ اصلی فارسی است');
